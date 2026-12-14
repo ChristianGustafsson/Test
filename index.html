@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Epic Sounds Render</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.sunoapi.org; img-src https: data:; media-src https: blob:; base-uri 'none'; form-action 'none'">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Familjen+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F1F2EE;--surface:#FFFFFF;--ink:#14161A;--muted:#5A6068;--line:#D3D6CF;--accent:#2B3AE8;--on-accent:#FFFFFF;--wash:#E3E6FC;--ok:#187A4C;--warn:#9A6200;--bad:#B93426;--display:'Anton','Arial Narrow',Impact,sans-serif;--body:'Familjen Grotesk','Helvetica Neue',Arial,sans-serif;--mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace}
+/* layout: one column of hard-ruled label panels, 720px wide at most, in the same look as the Epic Sounds app */
+@media (prefers-color-scheme:dark){:root{--bg:#0E1013;--surface:#16191E;--ink:#ECEDE8;--muted:#9BA1AA;--line:#2B3038;--accent:#8E99FF;--on-accent:#0B0D14;--wash:#1C2142;--ok:#52C690;--warn:#E3A94A;--bad:#FF8170;color-scheme:dark}}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--body);-webkit-text-size-adjust:100%;overflow-wrap:anywhere}
+h1,h2,h3,p,ul,ol{margin:0}button,input,select,textarea{font:inherit;color:inherit}[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.mono{font-family:var(--mono)}
+.eyebrow,.f label,.sl label{font:600 12px/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase}.eyebrow{color:var(--muted)}
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:var(--bg);border-bottom:2px solid var(--ink)}
+.brand{display:flex;align-items:center;gap:8px}.brand b{font:400 24px/1 var(--display);letter-spacing:.05em}
+.stamp{font:400 14px/1 var(--display);color:var(--accent);border:2px solid var(--accent);padding:3px 5px 2px;transform:rotate(-7deg)}
+main{max-width:720px;margin:0 auto;padding:16px 16px 56px;display:grid;gap:18px}
+.panel{background:var(--surface);border:1.5px solid var(--ink);border-top-width:6px;padding:18px;display:grid;gap:12px}
+.in{width:100%;padding:11px 12px;border:1.5px solid var(--ink);background:var(--bg);border-radius:0;font-size:16px}textarea.in{resize:vertical;line-height:1.5}
+.title-in{width:100%;border:0;border-bottom:2px solid var(--ink);background:transparent;border-radius:0;font:400 clamp(28px,7vw,44px)/1.1 var(--display);text-transform:uppercase;letter-spacing:.01em;padding:6px 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 16px;border:1.5px solid var(--ink);background:var(--surface);color:var(--ink);font:600 15px/1.2 var(--body);text-decoration:none;cursor:pointer;border-radius:0}.btn:hover{background:var(--wash)}.btn:disabled{opacity:.5;cursor:default}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font:400 20px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;padding:14px 22px}.btn.primary:hover{background:var(--accent);filter:brightness(1.1)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.f{display:grid;gap:6px}.fh{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.grid2{display:grid;gap:12px}@media (min-width:520px){.grid2{grid-template-columns:1fr 1fr}}
+.hint,.msg{font-size:14px;color:var(--muted)}.msg:empty{display:none}.msg.ok{color:var(--ok)}.msg.warn{color:var(--warn)}.msg.bad{color:var(--bad)}
+.hint a{color:var(--accent)}
+.count{font:400 12px/1.3 var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}.count.over{color:var(--bad);font-weight:600}
+details{border:1.5px solid var(--ink)}summary{cursor:pointer;padding:11px 12px;font:600 12px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase}details>div{display:grid;gap:12px;padding:4px 12px 14px;border-top:1px solid var(--line)}
+.check{display:flex;gap:8px;align-items:center;font-size:15px}.check input{width:20px;height:20px;accent-color:var(--accent);flex:none}
+.sl{display:grid;grid-template-columns:120px minmax(0,1fr) 40px;gap:10px;align-items:center}.sl input{width:100%;accent-color:var(--accent)}.sl output{font:400 12px/1 var(--mono);font-variant-numeric:tabular-nums}
+.steps{list-style:none;padding:0;border:1.5px solid var(--ink)}
+.steps li{position:relative;overflow:hidden;display:flex;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--line);font:600 12px/1.3 var(--mono);letter-spacing:.04em;color:var(--muted)}
+.steps li:first-child{border-top:0}.steps i{width:10px;height:10px;border:1.5px solid currentColor;flex:none}
+.steps .done,.steps .run{color:var(--ink)}.steps .done i{background:var(--ok);border-color:var(--ok)}.steps .run i{background:var(--accent);border-color:var(--accent)}
+.steps .run::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent) 24%,transparent),transparent);transform:translateX(-100%);animation:scan 1.5s linear infinite;pointer-events:none}
+@keyframes scan{to{transform:translateX(100%)}}
+#takes{display:grid;gap:14px}
+.take{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:12px;border:1.5px solid var(--ink)}
+.take img,.take .ph{width:72px;height:72px;object-fit:cover;background:var(--wash);display:block}
+.take h3{font:400 22px/1.1 var(--display);text-transform:uppercase;letter-spacing:.01em}
+.take audio{width:100%;margin:8px 0}
+.hist{list-style:none;padding:0;border:1.5px solid var(--ink)}.hist:empty{display:none}
+.hist li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:10px 12px;border-top:1px solid var(--line)}.hist li:first-child{border-top:0}
+.hist small{display:block;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9;background:var(--ink);color:var(--bg);padding:10px 14px;font:600 13px/1.4 var(--mono);max-width:calc(100% - 32px);text-align:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="bar"><span class="brand"><b>EPIC SOUNDS</b><span class="stamp">V6</span></span><span class="eyebrow">Render</span></header>
+<main>
+
+<section class="panel" aria-label="The song">
+  <p class="eyebrow">The song</p>
+  <label class="vh" for="r-title">Title</label>
+  <input class="title-in" id="r-title" maxlength="80" placeholder="No song loaded" autocomplete="off">
+  <p class="msg" id="pack-msg" role="status"></p>
+  <details id="pack-more">
+    <summary>Style, exclude list and lyrics</summary>
+    <div>
+      <div class="f"><div class="fh"><label for="r-style">Style of Music</label><span class="count" id="c-style"></span></div><textarea class="in" id="r-style" rows="7"></textarea></div>
+      <div class="f"><div class="fh"><label for="r-exclude">Exclude Styles</label><span class="count" id="c-exclude"></span></div><textarea class="in" id="r-exclude" rows="2"></textarea></div>
+      <div class="f"><div class="fh"><label for="r-lyrics">Lyrics</label><span class="count" id="c-lyrics"></span></div><textarea class="in mono" id="r-lyrics" rows="14"></textarea></div>
+    </div>
+  </details>
+  <details id="paste-box">
+    <summary>Paste a pack instead</summary>
+    <div>
+      <div class="f"><label for="r-paste">Text from Copy the whole pack</label><textarea class="in mono" id="r-paste" rows="5" placeholder="TITLE&#10;...&#10;&#10;STYLE OF MUSIC&#10;..."></textarea></div>
+      <div class="row"><button class="btn sm" id="btn-paste" type="button">Load this pack</button></div>
+    </div>
+  </details>
+</section>
+
+<section class="panel" aria-label="Your Suno API">
+  <p class="eyebrow">Your Suno API</p>
+  <div class="f"><label for="r-key">API key</label><input class="in mono" id="r-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key from sunoapi.org"></div>
+  <label class="check" for="r-remember"><input type="checkbox" id="r-remember" checked>Remember the key on this device</label>
+  <div class="row"><button class="btn sm" id="btn-key" type="button">Save and check credits</button><button class="btn sm" id="btn-forget" type="button" hidden>Forget the key</button></div>
+  <p class="msg" id="key-msg" role="status"></p>
+  <p class="hint">The key stays in this browser and is sent only to api.sunoapi.org. <a href="https://sunoapi.org/api-key" target="_blank" rel="noopener">Open your key page</a></p>
+</section>
+
+<section class="panel" aria-label="Render settings">
+  <p class="eyebrow">Render settings</p>
+  <div class="grid2">
+    <div class="f"><label for="r-model">Model</label><select class="in" id="r-model"><option value="V6">V6</option><option value="V6_WILD">V6 Wild</option><option value="V6_MINI">V6 Mini</option></select></div>
+    <div class="f"><label for="r-dur">Length</label><select class="in" id="r-dur"></select></div>
+    <div class="f"><label for="r-gender">Lead voice</label><select class="in" id="r-gender"><option value="">Follow the style</option><option value="f">Female</option><option value="m">Male</option></select></div>
+    <div class="f"><label for="r-variety">Difference between takes</label><select class="in" id="r-variety"><option value="0">Off, same style</option><option value="1" selected>Normal</option><option value="2">High</option><option value="3">Extra</option><option value="4">Max</option></select></div>
+  </div>
+  <div class="sl"><label for="r-sw">Style strength</label><input type="range" id="r-sw" min="0" max="100" value="80" step="5"><output id="o-sw" for="r-sw">0.80</output></div>
+  <div class="sl"><label for="r-wc">Weirdness</label><input type="range" id="r-wc" min="0" max="100" value="20" step="5"><output id="o-wc" for="r-wc">0.20</output></div>
+  <div class="f"><label for="r-voice">My Suno Voice ID (optional)</label><input class="in mono" id="r-voice" autocomplete="off" spellcheck="false" placeholder="Empty follows the style"></div>
+  <label class="check" for="r-max"><input type="checkbox" id="r-max">Max mode: steadier voice and style, costs twice the credits</label>
+</section>
+
+<section class="panel" aria-label="Render">
+  <p class="eyebrow">Render</p>
+  <div class="row"><button class="btn primary" id="btn-render" type="button">Render the song</button><button class="btn" id="btn-stop" type="button" hidden>Stop watching</button></div>
+  <p class="hint">Each render makes two takes and spends credits from your Suno API account.</p>
+  <p class="msg" id="go-msg" role="status"></p>
+  <ol class="steps" id="r-steps" hidden>
+    <li data-s="PENDING"><i></i>Queued at Suno</li>
+    <li data-s="TEXT_SUCCESS"><i></i>Lyrics set</li>
+    <li data-s="FIRST_SUCCESS"><i></i>First take ready</li>
+    <li data-s="SUCCESS"><i></i>Both takes ready</li>
+  </ol>
+  <div id="takes"></div>
+  <p class="hint" id="keep-note" hidden>Suno keeps these files for 14 days. Open the MP3 of the take you want and save it.</p>
+</section>
+
+<section class="panel" aria-label="Earlier renders">
+  <p class="eyebrow">Earlier renders on this device</p>
+  <ul class="hist" id="hist"></ul>
+  <p class="hint" id="hist-empty">Nothing rendered here yet.</p>
+</section>
+
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+  var API = 'https://api.sunoapi.org/api/v1', CALLBACK = 'https://api.sunoapi.org/callback';
+  var LIMITS = {title: 80, style: 1000, exclude: 1000, lyrics: 5000};
+  var ORDER = ['PENDING', 'TEXT_SUCCESS', 'FIRST_SUCCESS', 'SUCCESS'];
+  var FAILED = {CREATE_TASK_FAILED: 'Suno could not start this render.', GENERATE_AUDIO_FAILED: 'Suno could not generate the audio.', SENSITIVE_WORD_ERROR: 'Suno flagged a word in the style or lyrics. Change the wording and render again.'};
+  var $ = function (s) { return document.querySelector(s); };
+  function h(tag, props, kids) {
+    var e = document.createElement(tag), k;
+    if (props) for (k in props) {
+      var v = props[k];
+      if (v == null || v === false) continue;
+      if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v;
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v);
+    }
+    (kids || []).forEach(function (c) { if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  var ls = {
+    get: function (k) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+    del: function (k) { try { localStorage.removeItem(k); } catch (e) {} }
+  };
+  var state = {key: '', taskId: '', watching: false, timer: 0, started: 0, fails: 0, history: [], shown: {}};
+
+  var toastT = 0;
+  function toast(msg) { var t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 2600); }
+  function say(sel, msg, kind) { var e = $(sel); e.textContent = msg || ''; e.className = 'msg' + (kind ? ' ' + kind : ''); }
+  function https(u) { return typeof u === 'string' && /^https:\/\//i.test(u) ? u : ''; }
+  function fmt(t) { t = Math.max(0, Math.round(t || 0)); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); }
+
+  // ---------- the pack ----------
+  function fromB64u(s) {
+    try {
+      s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+      var bin = atob(s), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return JSON.parse(new TextDecoder().decode(bytes));
+    } catch (e) { return null; }
+  }
+  function parseText(text) {
+    var out = {}, re = /^[ \t]*(TITLE|STYLE OF MUSIC|EXCLUDE STYLES|LYRICS)[ \t]*$/gm, marks = [], m;
+    while ((m = re.exec(text))) marks.push({k: m[1], s: m.index, e: re.lastIndex});
+    marks.forEach(function (mk, i) { out[mk.k] = text.slice(mk.e, i + 1 < marks.length ? marks[i + 1].s : text.length).trim(); });
+    if (!out.LYRICS && !out['STYLE OF MUSIC']) return null;
+    return {title: out.TITLE || '', style: out['STYLE OF MUSIC'] || '', exclude: out['EXCLUDE STYLES'] || '', lyrics: out.LYRICS || ''};
+  }
+  function estimate(lyrics) {
+    var lines = 0, secs = 0;
+    String(lyrics || '').split(/\r?\n/).forEach(function (l) { l = l.trim(); if (!l) return; if (/^\[[^\]]+\]$/.test(l)) secs++; else lines++; });
+    return Math.max(120, Math.min(330, Math.round((lines * 4.2 + secs * 5 + 15) / 30) * 30));
+  }
+  function readPack() { return {title: $('#r-title').value.trim(), style: $('#r-style').value.trim(), exclude: $('#r-exclude').value.trim(), lyrics: $('#r-lyrics').value.trim()}; }
+  function counts() {
+    var p = readPack();
+    [['#c-style', p.style.length, LIMITS.style], ['#c-exclude', p.exclude.length, LIMITS.exclude], ['#c-lyrics', p.lyrics.length, LIMITS.lyrics]].forEach(function (x) { var e = $(x[0]); e.textContent = x[1] + ' / ' + x[2]; e.className = 'count' + (x[1] > x[2] ? ' over' : ''); });
+  }
+  function loadPack(p, how) {
+    if (!p || typeof p !== 'object') return false;
+    $('#r-title').value = String(p.title || '').slice(0, LIMITS.title);
+    $('#r-style').value = String(p.style || '');
+    $('#r-exclude').value = String(p.exclude || '');
+    $('#r-lyrics').value = String(p.lyrics || '');
+    $('#r-dur').value = String(estimate(p.lyrics));
+    counts(); savePack();
+    var lines = String(p.lyrics || '').split(/\r?\n/).filter(function (l) { return l.trim() && !/^\s*\[/.test(l); }).length;
+    say('#pack-msg', how + ' ' + lines + (lines === 1 ? ' sung line' : ' sung lines') + ', style ' + String(p.style || '').length + ' characters.', 'ok');
+    return true;
+  }
+  function savePack() { ls.set('es6r.pack', readPack()); }
+
+  // ---------- the API ----------
+  function call(path, opts) {
+    opts = opts || {};
+    opts.headers = {'Authorization': 'Bearer ' + state.key, 'Content-Type': 'application/json'};
+    return fetch(API + path, opts).then(function (r) { return r.json(); }).then(function (j) { return j && typeof j === 'object' ? j : {code: -1}; }, function () { return {code: 0}; });
+  }
+  function explain(j) {
+    var code = j && j.code;
+    if (code === 401) return 'The API key was not accepted. Check it on your key page and paste it again.';
+    if (code === 429) return 'There are not enough credits on your Suno API account.';
+    if (code === 430 || code === 405) return 'Too many requests. Wait a minute and try again.';
+    if (code === 455) return 'The Suno API is under maintenance. Try again later.';
+    if (code === 413) return 'The style or lyrics are too long for this model.';
+    if (code === 0) return 'The Suno API could not be reached. Check your connection and try again.';
+    return 'The Suno API answered with an error' + (j && j.msg ? ': ' + String(j.msg).slice(0, 200) : '.');
+  }
+  function useKey() {
+    var typed = $('#r-key').value.trim();
+    if (typed) state.key = typed;
+    if (state.key && $('#r-remember').checked) ls.set('es6r.key', state.key); else ls.del('es6r.key');
+    $('#btn-forget').hidden = !state.key;
+    return state.key;
+  }
+  function credits(quiet) {
+    if (!useKey()) { say('#key-msg', 'Paste your Suno API key first.', 'bad'); return; }
+    if (!quiet) say('#key-msg', 'Checking…');
+    call('/generate/credit').then(function (j) {
+      if (j.code === 200) say('#key-msg', 'Key accepted. ' + (typeof j.data === 'number' ? j.data + ' credits left.' : ''), 'ok');
+      else say('#key-msg', explain(j), 'bad');
+    });
+  }
+
+  // ---------- render and watch ----------
+  function setBusy(b) { state.watching = b; $('#btn-render').disabled = b; $('#btn-render').textContent = b ? 'Rendering…' : 'Render the song'; $('#btn-stop').hidden = !b; }
+  function showStatus(st) {
+    var at = ORDER.indexOf(st), steps = $('#r-steps');
+    steps.hidden = false;
+    [].forEach.call(steps.children, function (li) {
+      var i = ORDER.indexOf(li.getAttribute('data-s'));
+      li.className = at < 0 ? '' : i <= at ? 'done' : (i === at + 1 && state.watching) ? 'run' : '';
+    });
+  }
+  function pickTakes(d) {
+    var r = d && d.response, arr = r && (r.sunoData || r.data) || [];
+    if (!Array.isArray(arr)) arr = [];
+    return arr.map(function (a) {
+      a = a || {};
+      return {id: String(a.id || ''), title: String(a.title || ''), audio: https(a.audio_url || a.audioUrl || a.source_audio_url || a.sourceAudioUrl), stream: https(a.stream_audio_url || a.streamAudioUrl || a.source_stream_audio_url || a.sourceStreamAudioUrl), image: https(a.image_url || a.imageUrl || a.source_image_url || a.sourceImageUrl), duration: +a.duration || 0};
+    }).filter(function (t) { return t.id; });
+  }
+  function showTakes(takes, fresh) {
+    var box = $('#takes');
+    if (fresh) { box.textContent = ''; state.shown = {}; }
+    takes.forEach(function (t, i) {
+      var src = t.audio || t.stream, el = state.shown[t.id];
+      if (!el) {
+        var audio = h('audio', {controls: true, preload: 'none'});
+        var open = h('a', {class: 'btn sm', target: '_blank', rel: 'noopener', text: 'Open the MP3'});
+        var copy = h('button', {class: 'btn sm', type: 'button', text: 'Copy the link'});
+        var head = h('h3');
+        var img = t.image ? h('img', {alt: '', src: t.image, loading: 'lazy'}) : h('div', {class: 'ph'});
+        var node = h('article', {class: 'take'}, [img, h('div', null, [head, audio, h('div', {class: 'row'}, [open, copy])])]);
+        el = state.shown[t.id] = {node: node, audio: audio, open: open, copy: copy, head: head, link: ''};
+        copy.addEventListener('click', function () { if (!el.link) { toast('The file is not ready yet'); return; } try { navigator.clipboard.writeText(el.link).then(function () { toast('Link copied'); }, function () { toast('Copy is blocked here. Use Open the MP3.'); }); } catch (e) { toast('Copy is blocked here. Use Open the MP3.'); } });
+        box.appendChild(node);
+      }
+      el.head.textContent = 'Take ' + (i + 1) + (t.duration ? ' · ' + fmt(t.duration) : '');
+      if (src && el.audio.getAttribute('src') !== src && (el.audio.paused || !el.audio.getAttribute('src'))) el.audio.setAttribute('src', src);
+      el.link = t.audio || t.stream;
+      if (el.link) { el.open.setAttribute('href', el.link); el.open.textContent = t.audio ? 'Open the MP3' : 'Open the stream'; el.open.hidden = false; } else el.open.hidden = true;
+    });
+    $('#keep-note').hidden = !takes.some(function (t) { return t.audio; });
+  }
+  function remember(entry) {
+    var list = state.history.filter(function (x) { return x.taskId !== entry.taskId; });
+    list.unshift(entry); state.history = list.slice(0, 30); ls.set('es6r.history', state.history); renderHistory();
+  }
+  function finish(msg, kind) { clearTimeout(state.timer); setBusy(false); say('#go-msg', msg, kind); credits(true); }
+  function poll() {
+    var id = state.taskId;
+    call('/generate/record-info?taskId=' + encodeURIComponent(id)).then(function (j) {
+      if (!state.watching || id !== state.taskId) return;
+      if (j.code !== 200 || !j.data) {
+        state.fails++;
+        if (j.code === 401 || state.fails >= 5) { finish(explain(j) + ' The render may still finish. Open it again from Earlier renders.', 'bad'); return; }
+        state.timer = setTimeout(poll, 8000); return;
+      }
+      state.fails = 0;
+      var d = j.data, st = String(d.status || 'PENDING'), takes = pickTakes(d), ready = takes.some(function (t) { return t.audio; });
+      showTakes(takes);
+      var entry = {taskId: id, title: state.title, at: state.at, status: st, takes: takes};
+      remember(entry);
+      if (st === 'SUCCESS' || (st === 'CALLBACK_EXCEPTION' && ready)) { showStatus('SUCCESS'); finish('Done. ' + takes.length + (takes.length === 1 ? ' take is' : ' takes are') + ' ready below.', 'ok'); return; }
+      if (FAILED[st] || st === 'CALLBACK_EXCEPTION') { finish((FAILED[st] || 'Suno reported a problem with this render.') + (d.errorMessage ? ' ' + String(d.errorMessage).slice(0, 200) : ''), 'bad'); return; }
+      showStatus(st);
+      var mins = Math.floor((Date.now() - state.started) / 60000);
+      if (Date.now() - state.started > 12 * 60000) { finish('Still rendering after 12 minutes. Open it again later from Earlier renders.', 'warn'); return; }
+      say('#go-msg', 'Rendering at Suno… ' + (mins ? mins + ' min so far.' : 'This usually takes one to three minutes.') + ' You can leave this page open.');
+      state.timer = setTimeout(poll, 8000);
+    });
+  }
+  function watch(taskId, title, at) {
+    clearTimeout(state.timer);
+    state.taskId = taskId; state.title = title; state.at = at; state.started = Date.now(); state.fails = 0;
+    setBusy(true); showStatus('PENDING'); showTakes([], true);
+    poll();
+  }
+  function render() {
+    if (state.watching) return;
+    if (!useKey()) { say('#go-msg', 'Paste your Suno API key first.', 'bad'); $('#r-key').focus(); return; }
+    var p = readPack();
+    if (!p.style && !p.lyrics) { say('#go-msg', 'No song is loaded. Open this page with the Render button in Epic Sounds, or paste a pack above.', 'bad'); return; }
+    if (p.style.length > LIMITS.style || p.exclude.length > LIMITS.exclude || p.lyrics.length > LIMITS.lyrics) { say('#go-msg', 'A field is over its limit. Shorten it under Style, exclude list and lyrics.', 'bad'); $('#pack-more').open = true; return; }
+    var body = {customMode: true, instrumental: false, model: $('#r-model').value, callBackUrl: CALLBACK, duration: +$('#r-dur').value, styleWeight: +$('#r-sw').value / 100, weirdnessConstraint: +$('#r-wc').value / 100, variety: +$('#r-variety').value};
+    if (p.title) body.title = p.title.slice(0, LIMITS.title);
+    if (p.style) body.style = p.style;
+    if (p.lyrics) { body.lyrics = p.lyrics; body.prompt = p.lyrics; }
+    if (p.exclude) body.negativeTags = p.exclude;
+    if ($('#r-gender').value) body.vocalGender = $('#r-gender').value;
+    if ($('#r-max').checked) body.maxMode = true;
+    var voice = $('#r-voice').value.trim();
+    if (voice) { body.personaId = voice; body.personaModel = 'voice_persona'; }
+    ls.set('es6r.settings', {model: body.model, gender: $('#r-gender').value, variety: body.variety, sw: +$('#r-sw').value, wc: +$('#r-wc').value, voice: voice, max: !!body.maxMode});
+    setBusy(true); say('#go-msg', 'Sending the song to Suno…');
+    call('/generate', {method: 'POST', body: JSON.stringify(body)}).then(function (j) {
+      var id = j.code === 200 && j.data && j.data.taskId;
+      if (!id) { setBusy(false); say('#go-msg', explain(j), 'bad'); return; }
+      var at = Date.now();
+      remember({taskId: String(id), title: p.title || 'Untitled', at: at, status: 'PENDING', takes: []});
+      watch(String(id), p.title || 'Untitled', at);
+    });
+  }
+
+  // ---------- history ----------
+  function renderHistory() {
+    var ul = $('#hist'); ul.textContent = '';
+    $('#hist-empty').hidden = state.history.length > 0;
+    state.history.forEach(function (x) {
+      var when = ''; try { when = new Date(x.at).toLocaleString(undefined, {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}); } catch (e) {}
+      var label = x.status === 'SUCCESS' ? 'ready' : FAILED[x.status] ? 'failed' : 'in progress';
+      ul.appendChild(h('li', null, [
+        h('span', null, [h('strong', {text: x.title || 'Untitled'}), h('small', {text: when + ' · ' + label})]),
+        h('button', {class: 'btn sm', type: 'button', text: 'Open', onclick: function () {
+          if (state.watching && state.taskId !== x.taskId) { toast('A render is in progress. Stop watching it first.'); return; }
+          if (!useKey()) { say('#go-msg', 'Paste your Suno API key first.', 'bad'); return; }
+          state.taskId = x.taskId; state.title = x.title; state.at = x.at;
+          showTakes(x.takes || [], true); showStatus(x.status);
+          if (x.status === 'SUCCESS') { say('#go-msg', 'Loaded an earlier render. Suno keeps files for 14 days.', 'ok'); $('#btn-render').scrollIntoView({block: 'start'}); return; }
+          watch(x.taskId, x.title, x.at);
+        }})
+      ]));
+    });
+  }
+
+  // ---------- start ----------
+  function fromHash() {
+    var m = (location.hash || '').match(/[#&]p=([A-Za-z0-9_\-]+)/);
+    if (!m) return false;
+    var p = fromB64u(m[1]);
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    if (!p) { say('#pack-msg', 'The link did not carry a readable song. Use Paste a pack instead.', 'bad'); return false; }
+    return loadPack(p, 'Loaded from Epic Sounds:');
+  }
+  [120, 150, 180, 210, 240, 270, 300, 330, 360].forEach(function (s) { $('#r-dur').appendChild(h('option', {value: String(s), text: fmt(s)})); });
+  $('#r-dur').value = '210';
+  var st = ls.get('es6r.settings');
+  if (st) {
+    if (st.model) $('#r-model').value = st.model;
+    $('#r-gender').value = st.gender || '';
+    if (st.variety != null) $('#r-variety').value = String(st.variety);
+    if (st.sw != null) $('#r-sw').value = st.sw;
+    if (st.wc != null) $('#r-wc').value = st.wc;
+    if (st.voice) $('#r-voice').value = st.voice;
+    $('#r-max').checked = !!st.max;
+  }
+  function outs() { $('#o-sw').textContent = (+$('#r-sw').value / 100).toFixed(2); $('#o-wc').textContent = (+$('#r-wc').value / 100).toFixed(2); }
+  outs();
+  var h0 = ls.get('es6r.history'); state.history = Array.isArray(h0) ? h0 : []; renderHistory();
+  var k0 = ls.get('es6r.key');
+  if (typeof k0 === 'string' && k0) { state.key = k0; $('#r-key').value = k0; $('#btn-forget').hidden = false; }
+  if (!fromHash()) { var saved = ls.get('es6r.pack'); if (saved && (saved.style || saved.lyrics)) loadPack(saved, 'Restored the last song:'); else counts(); }
+  window.addEventListener('hashchange', fromHash);
+
+  ['#r-title', '#r-style', '#r-exclude', '#r-lyrics'].forEach(function (s) { $(s).addEventListener('input', function () { counts(); savePack(); }); });
+  $('#r-sw').addEventListener('input', outs); $('#r-wc').addEventListener('input', outs);
+  $('#btn-paste').addEventListener('click', function () { var p = parseText($('#r-paste').value); if (!p) { say('#pack-msg', 'That text is not a pack. Use Copy the whole pack in Epic Sounds and paste it here.', 'bad'); return; } loadPack(p, 'Loaded the pasted pack:'); $('#r-paste').value = ''; $('#paste-box').open = false; });
+  $('#btn-key').addEventListener('click', function () { credits(false); });
+  $('#btn-forget').addEventListener('click', function () { state.key = ''; $('#r-key').value = ''; ls.del('es6r.key'); this.hidden = true; say('#key-msg', 'The key was removed from this device.'); });
+  $('#btn-render').addEventListener('click', render);
+  $('#btn-stop').addEventListener('click', function () { clearTimeout(state.timer); setBusy(false); say('#go-msg', 'Stopped watching. The render continues at Suno and the credits are spent. Open it again from Earlier renders.', 'warn'); });
+})();
+</script>
+</body>
+</html>
