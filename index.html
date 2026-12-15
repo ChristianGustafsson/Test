@@ -1193,11 +1193,13 @@ var ES = (function () {
     function inside(a, b) { return a.every(function (x) { return b.some(function (y) { return near(x, y); }); }); }
     return inside(tt, ct) || inside(ct, tt);
   }
-  // 2: the same title. 1: the same but for a typing slip or a leading article. 0: another title.
+  // 3: the same title. 2: the same once a bracket or a dash suffix is set aside (live, remix, remastered).
+  // 1: the same but for a typing slip or a leading article. 0: another title.
   function sameTitle(typed, cand) {
     var t = normU(typed), full = normU(cand), bare = normU(String(cand || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s[-–—]\s.*$/, ' '));
     if (!t || !full) return 0;
-    if (t === full || (bare && t === bare)) return 2;
+    if (t === full) return 3;
+    if (bare && t === bare) return 2;
     var a = t.split(' '), grade = 0;
     [full, bare].forEach(function (c) {
       var b = c ? c.split(' ') : [], i, sa, sb;
@@ -1213,11 +1215,11 @@ var ES = (function () {
     var all = luc(artist).split(' ').filter(Boolean), keep = all.filter(function (w) { return w.length > 1 && STOPW.indexOf(w.toLowerCase()) < 0; });
     return (keep.length ? keep : all).slice(0, 4);
   }
-  // MusicBrainz: the exact title with any word of the artist's name, then the title with room for typing slips
+  // MusicBrainz: the exact title with any word of the artist's name, on official releases, then any title close to it
   function mbQueries(title, artist) {
     var t = luc(title), w = nameWords(artist), by = w.length ? ' AND (' + w.map(function (x) { return 'artist:"' + x + '"'; }).join(' OR ') + ')' : '';
     var fuzzy = t.split(' ').filter(Boolean).slice(0, 8).map(function (x) { return x.length >= 4 ? x + '~1' : x; }).join(' ');
-    return t ? ['recording:"' + t + '"' + by, 'recording:(' + fuzzy + ')' + by] : [];
+    return t ? ['recording:"' + t + '"' + by + ' AND status:official AND primarytype:(album OR single OR ep)', 'recording:(' + fuzzy + ')' + by] : [];
   }
   // free-text search terms for a shop or an encyclopedia: the full name first, then one word of it
   function searchTerms(title, artist) {
@@ -1228,30 +1230,30 @@ var ES = (function () {
     return t ? out : [];
   }
   var MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-  function topGrade(hits) { var top = hits.some(function (x) { return x.g === 2; }) ? 2 : 1; return hits.filter(function (x) { return x.g === top; }); }
+  function topGrade(hits) { var top = 0; hits.forEach(function (x) { if (x.g > top) top = x.g; }); return hits.filter(function (x) { return x.g === top; }); }
   function median(a) { a = a.filter(Boolean).sort(function (x, y) { return x - y; }); return a.length ? a[Math.floor((a.length - 1) / 2)] : 0; }
   function most(a) { var n = {}, best = ''; a.forEach(function (x) { if (!x) return; n[x] = (n[x] || 0) + 1; if (!best || n[x] > n[best]) best = x; }); return best; }
   function byDate(a, b) { return (a.date || '9999').localeCompare(b.date || '9999'); }
+  // A much-recorded song has dozens of recordings: live, demo, remix. The main one is on the most official releases.
   function pickRecording(list, title, artist) {
     var hits = [];
     (Array.isArray(list) ? list : []).forEach(function (r) {
       if (!r || typeof r.title !== 'string') return;
-      var credit = (Array.isArray(r['artist-credit']) ? r['artist-credit'] : []).map(function (a) { return a && (a.name || (a.artist && a.artist.name)) || ''; }).filter(Boolean).join(' & '), g = sameTitle(title, r.title);
+      var credit = (Array.isArray(r['artist-credit']) ? r['artist-credit'] : []).map(function (a) { return a && (a.name || (a.artist && a.artist.name)) || ''; }).filter(Boolean).join(' & '), g = sameTitle(title, r.title), rel;
       if (!g || !sameArtist(artist, credit)) return;
-      hits.push({g: g, title: r.title, artist: credit, len: +r.length || 0, date: typeof r['first-release-date'] === 'string' ? r['first-release-date'] : '', rel: Array.isArray(r.releases) ? r.releases : [], id: typeof r.id === 'string' && MBID.test(r.id) ? r.id : ''});
+      rel = (Array.isArray(r.releases) ? r.releases : []).map(function (z) {
+        var grp = z && z['release-group'] || {};
+        return {title: z && typeof z.title === 'string' ? oneLine(z.title, 120) : '', date: z && typeof z.date === 'string' ? z.date : '', official: !!z && (!z.status || z.status === 'Official'), plain: /^(Album|Single|EP)$/.test(grp['primary-type']) && !(Array.isArray(grp['secondary-types']) && grp['secondary-types'].length), land: z && /^[A-Z]{2}$/.test(z.country) && !/^X/.test(z.country) ? z.country : ''};
+      }).filter(function (z) { return z.title; });
+      hits.push({g: g, title: r.title, artist: credit, len: +r.length || 0, date: typeof r['first-release-date'] === 'string' ? r['first-release-date'] : '', rel: rel, n: rel.filter(function (z) { return z.official; }).length, id: typeof r.id === 'string' && MBID.test(r.id) ? r.id : ''});
     });
     if (!hits.length) return null;
-    hits = topGrade(hits).sort(byDate);
-    var albums = [], lands = [], ids = [];
-    hits.forEach(function (x) {
-      if (x.id && ids.length < 8) ids.push(x.id);
-      x.rel.forEach(function (z) {
-        var t = z && typeof z.title === 'string' ? oneLine(z.title, 120) : '';
-        if (t && albums.indexOf(t) < 0 && albums.length < 3) albums.push(t);
-        if (z && /^[A-Z]{2}$/.test(z.country) && !/^X/.test(z.country)) lands.push(z.country);
-      });
-    });
-    return {title: oneLine(hits[0].title, 160), artist: oneLine(hits[0].artist, 160), year: hits[0].date ? hits[0].date.slice(0, 4) : '', length: Math.round(median(hits.map(function (x) { return x.len; })) / 1000), albums: albums, id: ids[0] || '', ids: ids, country: most(lands), versions: hits.length};
+    hits = topGrade(hits).sort(function (a, b) { return (b.n - a.n) || byDate(a, b); });
+    var main = hits[0], clear = hits.length === 1 || (main.n >= 3 && main.n >= 2 * hits[1].n), pool = clear ? [main] : hits, rels = [], albums = [], dated = hits.filter(function (x) { return x.date; }).sort(byDate);
+    pool.forEach(function (x) { rels = rels.concat(x.rel); });
+    rels.sort(byDate);
+    [rels.filter(function (z) { return z.official && z.plain; }), rels].forEach(function (set) { set.forEach(function (z) { if (albums.indexOf(z.title) < 0 && albums.length < (clear ? 2 : 3)) albums.push(z.title); }); });
+    return {title: oneLine(main.title, 160), artist: oneLine(main.artist, 160), year: (clear ? main.date : dated.length ? dated[0].date : '').slice(0, 4), length: Math.round((clear ? main.len : median(hits.map(function (x) { return x.len; }))) / 1000), albums: albums, id: main.id, ids: hits.map(function (x) { return x.id; }).filter(Boolean).slice(0, 5), country: most(rels.map(function (z) { return z.land; })), versions: hits.length, main: clear};
   }
   function storeUrl(r) {
     var u = https(r && r.trackViewUrl), id = String(r && r.trackId || '');
@@ -1259,19 +1261,20 @@ var ES = (function () {
     u = u.split(/[?#]/)[0];
     return /^\d{1,20}$/.test(id) ? u + '?i=' + id : u;
   }
+  // The shop lists the best-known version first. The year is the one most of its versions agree on.
   function pickStoreTrack(list, title, artist) {
     var hits = [];
     (Array.isArray(list) ? list : []).forEach(function (r) {
       if (!r || typeof r.trackName !== 'string' || (r.kind && r.kind !== 'song')) return;
       var g = sameTitle(title, r.trackName);
       if (!g || !sameArtist(artist, r.artistName)) return;
-      hits.push({g: g, title: r.trackName, artist: String(r.artistName || ''), len: +r.trackTimeMillis || 0, date: typeof r.releaseDate === 'string' ? r.releaseDate.slice(0, 10) : '', album: typeof r.collectionName === 'string' ? oneLine(r.collectionName.replace(/\s-\s(EP|Single)$/i, ''), 120) : '', genre: typeof r.primaryGenreName === 'string' ? oneLine(r.primaryGenreName, 60) : '', url: storeUrl(r)});
+      hits.push({g: g, title: r.trackName, artist: String(r.artistName || ''), len: +r.trackTimeMillis || 0, year: typeof r.releaseDate === 'string' && /^\d{4}/.test(r.releaseDate) ? r.releaseDate.slice(0, 4) : '', album: typeof r.collectionName === 'string' ? oneLine(r.collectionName.replace(/\s-\s(EP|Single)$/i, ''), 120) : '', genre: typeof r.primaryGenreName === 'string' ? oneLine(r.primaryGenreName, 60) : '', url: storeUrl(r)});
     });
     if (!hits.length) return null;
-    hits = topGrade(hits).sort(byDate);
-    var albums = [];
-    hits.forEach(function (x) { if (x.album && albums.indexOf(x.album) < 0 && albums.length < 3) albums.push(x.album); });
-    return {title: oneLine(hits[0].title, 160), artist: oneLine(hits[0].artist, 160), year: hits[0].date ? hits[0].date.slice(0, 4) : '', length: Math.round(median(hits.map(function (x) { return x.len; })) / 1000), albums: albums, genre: most(hits.map(function (x) { return x.genre; })), url: (hits.filter(function (x) { return x.url; })[0] || {}).url || '', versions: hits.length};
+    hits = topGrade(hits);
+    var year = most(hits.map(function (x) { return x.year; })), same = hits.filter(function (x) { return x.year === year; }), main = same[0] || hits[0], albums = [];
+    same.forEach(function (x) { if (x.album && normU(x.artist) === normU(main.artist) && albums.indexOf(x.album) < 0 && albums.length < 3) albums.push(x.album); });
+    return {title: oneLine(main.title, 160), artist: oneLine(main.artist, 160), year: year, length: Math.round((main.len || median(same.map(function (x) { return x.len; }))) / 1000), albums: albums, genre: main.genre || most(same.map(function (x) { return x.genre; })), url: main.url || (hits.filter(function (x) { return x.url; })[0] || {}).url || '', versions: hits.length};
   }
   // AcousticBrainz: tempo and key measured from the audio of the recordings found
   function pickAudio(j) {
@@ -1295,7 +1298,7 @@ var ES = (function () {
     var at = nameTokens(artist), pool = [];
     (Array.isArray(hits) ? hits : []).forEach(function (x, i) {
       if (!x || typeof x.title !== 'string') return;
-      var g = sameTitle(title, x.title), m = x.title.match(/\(([^)]*)\)\s*$/), b = m ? nameTokens(m[1]) : [], score;
+      var g = Math.min(2, sameTitle(title, x.title)), m = x.title.match(/\(([^)]*)\)\s*$/), b = m ? nameTokens(m[1]) : [], score;
       if (!g) return;
       score = !m ? 1 : (at.some(function (w) { return b.indexOf(w) >= 0; }) ? 3 : 0) + (b.some(function (w) { return SONGWORD.indexOf(w) >= 0; }) ? 2 : 0) - (b.some(function (w) { return NOTSONG.indexOf(w) >= 0; }) ? 3 : 0);
       pool.push({t: x.title, g: g, score: score, i: i});
@@ -1340,7 +1343,10 @@ var ES = (function () {
   function mmss(s) { return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
   function factLines(r) {
     var out = [], mb = r && r.mb, st = r && r.store, au = r && r.audio, wk = r && r.wiki, web = r && r.web;
-    if (mb) out.push('MusicBrainz: “' + mb.title + '” by ' + mb.artist + '; ' + (mb.versions > 1 ? mb.versions + ' recordings listed' : '1 recording listed') + (mb.year ? ', earliest dated release ' + mb.year : '') + (mb.albums && mb.albums.length ? '; on ' + mb.albums.join(', ') : '') + (mb.length ? '; about ' + mmss(mb.length) + ' long' : '') + '.');
+    if (mb) {
+      var al = mb.albums && mb.albums.length ? mb.albums.join(', ') : '', det = [mb.year ? 'first released ' + mb.year : '', al ? 'on ' + al : ''].filter(Boolean).join(' ');
+      out.push('MusicBrainz: “' + mb.title + '” by ' + mb.artist + '; ' + (mb.versions > 1 ? mb.versions + ' recordings listed' : '1 recording listed') + (mb.main ? (det ? (mb.versions > 1 ? ', the main one ' : ', ') + det : '') : (mb.year ? ', earliest dated release ' + mb.year : '') + (al ? '; on ' + al : '')) + (mb.length ? '; about ' + mmss(mb.length) + ' long' : '') + '.');
+    }
     if (st) out.push('Apple Music: “' + st.title + '” by ' + st.artist + (st.year ? ', released ' + st.year : '') + (st.albums && st.albums.length ? ' on ' + st.albums.join(', ') : '') + (st.length ? ', about ' + mmss(st.length) + ' long' : '') + (st.genre ? ', genre ' + st.genre : '') + '.');
     if (au && (au.bpm || au.key)) out.push('Audio analysis of ' + (au.n > 1 ? au.n + ' recordings' : '1 recording') + ' (AcousticBrainz, automatic): ' + [au.bpm ? 'about ' + au.bpm + ' BPM, which can be double or half the felt tempo' : '', au.key ? 'key ' + au.key : ''].filter(Boolean).join('; ') + '.');
     if (wk && wk.extract) out.push('Wikipedia (' + wk.lang + '), “' + wk.title + '”: ' + wk.extract);
@@ -2670,8 +2676,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
   // ---------- research: look the original up before a word is written (app build) ----------
   // Four free sources, none of which needs a key: MusicBrainz and Apple Music for the recording itself,
   // AcousticBrainz for tempo and key measured from its audio, Wikipedia for what the song is.
-  function getJson(url, signal) {
-    var c = new AbortController(), timer = setTimeout(function () { c.abort(); }, 9000);
+  function getJson(url, signal, ms) {
+    var c = new AbortController(), timer = setTimeout(function () { c.abort(); }, ms || 9000);
     function stop() { c.abort(); }
     if (signal) { if (signal.aborted) c.abort(); else signal.addEventListener('abort', stop); }
     return fetch(url, {signal: c.signal}).then(function (r) {
@@ -2679,19 +2685,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     }).catch(function () { return {ok: false, status: 0}; }).then(function (x) { clearTimeout(timer); if (signal) signal.removeEventListener('abort', stop); return x; });
   }
   function pause(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
-  function mbSearch(query, signal, tries) {
-    return getJson('https://musicbrainz.org/ws/2/recording?fmt=json&limit=15&query=' + encodeURIComponent(query), signal).then(function (x) {
-      if (!x.ok && x.status === 503 && tries > 0 && !(signal && signal.aborted)) return pause(1700).then(function () { return mbSearch(query, signal, tries - 1); });
+  function mbSearch(query, signal, tries, limit) {
+    return getJson('https://musicbrainz.org/ws/2/recording?fmt=json&limit=' + limit + '&query=' + encodeURIComponent(query), signal).then(function (x) {
+      if (!x.ok && x.status === 503 && tries > 0 && !(signal && signal.aborted)) return pause(1250).then(function () { return mbSearch(query, signal, tries - 1, limit); });
       return {ok: x.ok, list: x.ok && x.j && Array.isArray(x.j.recordings) ? x.j.recordings : []};
     });
   }
   function lookupMB(title, artist, signal) {
     var qs = ES.mbQueries(title, artist);
     if (!qs.length) return Promise.resolve({ok: false, hit: null});
-    return mbSearch(qs[0], signal, 2).then(function (a) {
+    return mbSearch(qs[0], signal, 3, 100).then(function (a) {
       var hit = ES.pickRecording(a.list, title, artist);
       if (hit || !a.ok || (signal && signal.aborted)) return {ok: a.ok, hit: hit};
-      return pause(1100).then(function () { return mbSearch(qs[1], signal, 1); }).then(function (b) { return {ok: true, hit: ES.pickRecording(b.list, title, artist)}; });
+      return pause(1100).then(function () { return mbSearch(qs[1], signal, 2, 50); }).then(function (b) { return {ok: true, hit: ES.pickRecording(b.list, title, artist)}; });
     });
   }
   function lookupStore(title, artist, signal) {
@@ -2708,11 +2714,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     return one(0);
   }
   function lookupAudio(ids, signal) {
-    ids = (Array.isArray(ids) ? ids : []).slice(0, 8);
+    ids = (Array.isArray(ids) ? ids : []).slice(0, 5);
     if (!ids.length) return Promise.resolve(null);
-    return getJson('https://acousticbrainz.org/api/v1/low-level?recording_ids=' + ids.join(';') + '&features=rhythm.bpm;tonal.key_key;tonal.key_scale;tonal.key_strength', signal).then(function (x) { return x.ok ? ES.pickAudio(x.j) : null; });
+    return getJson('https://acousticbrainz.org/api/v1/low-level?recording_ids=' + ids.join(';') + '&features=rhythm.bpm;tonal.key_key;tonal.key_scale;tonal.key_strength', signal, 7000).then(function (x) { return x.ok ? ES.pickAudio(x.j) : null; });
   }
-  function wikiLangs(text, land) {
+  function wikiLangs(text) {
     var out = [], nav = String(navigator.language || '');
     function add(x) { x = String(x || '').slice(0, 2).toLowerCase(); if (/^[a-z]{2}$/.test(x) && out.indexOf(x) < 0) out.push(x); }
     add(LANGCODE[state.opts.lang]);
@@ -2725,7 +2731,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     if (/[\uAC00-\uD7AF]/.test(text)) add('ko');
     if (/[\u4E00-\u9FFF]/.test(text)) add('zh');
     if (/[\u0370-\u03FF]/.test(text)) add('el');
-    add(REGIONLANG[String(land || '').toUpperCase()]);
     add(REGIONLANG[(nav.split('-')[1] || '').toUpperCase()]); add(nav);
     out = out.slice(0, 2); add('en');
     return out;
@@ -2748,8 +2753,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     }
     return one(0);
   }
-  function lookupWiki(title, artist, signal, land) {
-    return Promise.all(wikiLangs(title + ' ' + artist, land).map(function (l) { return wikiOne(l, title, artist, signal); })).then(function (rs) {
+  function lookupWiki(title, artist, signal, langs) {
+    return Promise.all(langs.map(function (l) { return wikiOne(l, title, artist, signal); })).then(function (rs) {
       var hit = null;
       rs.forEach(function (x) { if (!hit && x.hit) hit = x.hit; });
       return {ok: rs.some(function (x) { return x.ok; }), hit: hit};
@@ -2765,30 +2770,47 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
       else if (d.type === 'content_block_start' && cb && cb.type === 'web_search_tool_result' && Array.isArray(cb.content)) cb.content.forEach(function (x) { var u = x && ES.https(x.url); if (u && sources.length < 8 && !sources.some(function (k) { return k.url === u; })) sources.push({url: u, title: String(x.title || 'Source').slice(0, 120)}); });
     }}).then(function (res) { var r = ES.parseResearch(res.text); r.sources = sources; return r; });
   }
-  function research(inp, signal, onNote, freeOnly) {
+  var lookups = {};   // complete answers of the free lookup, kept for a quarter of an hour
+  function freeLookup(inp, signal, onNote) {
+    var key = (inp.title + '\n' + inp.artist).toLowerCase(), old = lookups[key];
+    if (old && Date.now() - old.at < 15 * 60000) { onNote('Using the lookup from a moment ago…'); return Promise.resolve(clone(old)); }
     var r = {mb: null, store: null, audio: null, wiki: null, web: null, sources: [], checked: [], down: [], webNote: '', at: Date.now()};
     function alive() { if (signal && signal.aborted) throw {code: 'cancelled'}; }
     function mark(name, ok) { (ok ? r.checked : r.down).push(name); }
     function safe(p) { return p.catch(function () { return {ok: false, hit: null}; }); }
-    onNote('Looking the recording up in MusicBrainz and Apple Music…');
+    var langs = wikiLangs(inp.title + ' ' + inp.artist), wikiP = safe(lookupWiki(inp.title, inp.artist, signal, langs));
+    onNote('Looking the recording up in MusicBrainz, Apple Music and Wikipedia…');
     return Promise.all([safe(lookupMB(inp.title, inp.artist, signal)), safe(lookupStore(inp.title, inp.artist, signal))]).then(function (a) {
       alive();
       r.mb = a[0].hit; r.store = a[1].hit; mark('MusicBrainz', a[0].ok); mark('Apple Music', a[1].ok);
-      if (r.mb && r.mb.id) r.sources.push({title: 'MusicBrainz', url: 'https://musicbrainz.org/recording/' + r.mb.id});
-      if (r.store && r.store.url) r.sources.push({title: 'Apple Music', url: r.store.url});
-      onNote(r.mb || r.store ? 'Found the recording. Reading about the song…' : 'Not in the catalogues. Trying the encyclopedia…');
-      return Promise.all([safe(lookupWiki(inp.title, inp.artist, signal, r.mb && r.mb.country)), lookupAudio(r.mb && r.mb.ids, signal).catch(function () { return null; })]);
+      onNote(r.mb ? 'Found the recording. Reading its tempo and key…' : r.store ? 'Found the recording. Reading about the song…' : 'Not in the catalogues. Trying the encyclopedia…');
+      var more = REGIONLANG[(r.mb && r.mb.country) || ''];
+      return Promise.all([wikiP.then(function (w) {
+        if (w.hit || !more || langs.indexOf(more) >= 0 || (signal && signal.aborted)) return w;
+        return safe(wikiOne(more, inp.title, inp.artist, signal)).then(function (x) { return {ok: w.ok || x.ok, hit: x.hit}; });
+      }), lookupAudio(r.mb && r.mb.ids, signal).catch(function () { return null; })]);
     }).then(function (b) {
       alive();
       r.wiki = b[0].hit; mark('Wikipedia', b[0].ok); r.audio = b[1];
+      if (r.mb && r.mb.id) r.sources.push({title: 'MusicBrainz', url: 'https://musicbrainz.org/recording/' + r.mb.id});
+      if (r.store && r.store.url) r.sources.push({title: 'Apple Music', url: r.store.url});
       if (r.audio && r.audio.id) r.sources.push({title: 'AcousticBrainz', url: 'https://acousticbrainz.org/' + r.audio.id});
       if (r.wiki) r.sources.push({title: 'Wikipedia: ' + r.wiki.title, url: r.wiki.url});
-      if (freeOnly || !state.settings.web || engineKind() !== 'key') return null;
+      if (!r.down.length) lookups[key] = clone(r);
+      return r;
+    });
+  }
+  function research(inp, signal, onNote, freeOnly) {
+    return freeLookup(inp, signal, onNote).then(function (r) {
+      if (freeOnly || !state.settings.web || engineKind() !== 'key') return r;
       onNote('Searching the web for the sound and the form…');
-      return webResearch(inp, ES.factLines(r), signal, onNote).catch(function (e) { if (e && e.code === 'cancelled') throw e; r.webNote = aiMessage(e); r.down.push('the web'); return null; });
-    }).then(function (web) {
-      alive();
-      if (web) { r.web = {found: web.found, note: web.note, facts: web.facts}; r.checked.push('the web'); web.sources.forEach(function (x) { if (r.sources.length < 12) r.sources.push(x); }); }
+      return webResearch(inp, ES.factLines(r), signal, onNote).then(function (web) {
+        r.web = {found: web.found, note: web.note, facts: web.facts}; r.checked.push('the web');
+        web.sources.forEach(function (x) { if (r.sources.length < 12) r.sources.push(x); });
+        return r;
+      }, function (e) { if (e && e.code === 'cancelled') throw e; r.webNote = aiMessage(e); r.down.push('the web'); return r; });
+    }).then(function (r) {
+      if (signal && signal.aborted) throw {code: 'cancelled'};
       r.tried = r.checked.length > 0;
       r.found = !!(r.mb || r.store || r.wiki || (r.web && r.web.found));
       r.lines = ES.factLines(r);
