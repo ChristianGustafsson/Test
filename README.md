@@ -1,5 +1,25 @@
-# Epic Sounds Render
+# Epic Sounds
 
-A single static page for the Epic Sounds V6 studio. It takes a finished song pack, sends it to the Suno API from your own browser, and plays the rendered takes.
+A phone app for writing new songs. Type the title and artist of a song you love and Epic Sounds plans, writes and edits a new, original song on the same theme and in the same sound, then renders it with Suno.
 
-The page holds no API key. You paste your own key into it, and it stays in your browser.
+Open it: https://christiangustafsson.github.io/Test/
+
+## Put it on your home screen
+
+- iPhone: open the link in Safari, tap Share, then Add to Home Screen.
+- Android: open the link in Chrome, open the menu, then Install app.
+
+It then opens full screen with its own icon.
+
+## What is in it
+
+- Create: the clone engine, with a song plan, a craft check and an editor pass.
+- Song: lyrics on the syllable grid, sound, checks, rendering with the Suno API, takes.
+- Library, playlists, a player with drive mode and follow-along lyrics.
+- Sharing through the phone's share menu, WhatsApp, Facebook, Messenger, Telegram, X, SMS and mail.
+
+## Keys and data
+
+There is no server. Your Suno API key and your Anthropic API key are typed on your own device, stay in that browser, and are sent only to api.sunoapi.org and api.anthropic.com. Songs, playlists and your profile are saved on the device. Use Backup under You to move them.
+
+This page is one self-contained `index.html` plus the web app manifest, a service worker and icons.
