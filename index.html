@@ -243,6 +243,7 @@ dialog{color:var(--ink)}dialog::backdrop{background:rgba(6,8,12,.55)}
     <button class="btn primary wide" type="submit" id="btn-build">Build the song</button>
     <p class="hint" id="engine-line"></p>
     <p class="msg" id="build-msg" role="status"></p>
+    <button class="btn sm" id="btn-raw" type="button" hidden>Copy what the engine sent</button>
   </form>
   <div class="note" id="noai" hidden>
     <p id="noai-text"></p>
@@ -321,6 +322,7 @@ dialog{color:var(--ink)}dialog::backdrop{background:rgba(6,8,12,.55)}
       <ul class="notes" id="rs-lines"></ul>
       <p class="hint" id="rs-src"></p>
       <p class="hint" id="rs-cover"></p>
+      <p class="hint" id="rs-spend"></p>
     </div>
     <div class="card">
       <h2 class="sec-h">Song plan</h2>
@@ -807,11 +809,12 @@ var ES = (function () {
   // ---------- pack ----------
   function parsePack(text) {
     text = String(text || '');
-    var out = {}, re = /^[ \t]*@@([A-Z]+)[ \t]*$/gm, marks = [], m;
+    // markers alone on a line; a stray heading mark, bold mark or colon around one is forgiven
+    var out = {}, re = /^[ \t>#*_`~-]*@@([A-Z]+)[ \t*_`~:]*$/gm, marks = [], m;
     while ((m = re.exec(text))) marks.push({k: m[1], s: m.index, e: re.lastIndex});
     marks.forEach(function (mk, i) {
       var end = i + 1 < marks.length ? marks[i + 1].s : text.length;
-      out[mk.k] = text.slice(mk.e, end).trim();
+      out[mk.k] = text.slice(mk.e, end).replace(/^\s*```[a-z]*[ \t]*$/gim, '').trim();
     });
     return out;
   }
@@ -1418,7 +1421,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
 (function () {
   'use strict';
   var BUILD = window.ES_BUILD === 'pages' ? 'pages' : 'artifact';
-  var VERSION = '6.3';
+  var VERSION = '6.4';
   var APP_URL = 'https://christiangustafsson.github.io/Test/';
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
@@ -2126,6 +2129,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
       var cov = ES.coverText(rs);
       sum.textContent = !rs.tried ? 'Not reachable' : rs.found ? 'Found' : 'No trace found'; sum.className = 'chip ' + (rs.tried && rs.found ? 'ok' : 'warn');
       $('#rs-cover').textContent = [cov.checked, cov.down].filter(Boolean).join(' ');
+      var sp = s.spend;
+      $('#rs-spend').textContent = sp && sp.usd > 0 ? 'This build cost about ' + money(sp.usd) + ' at Anthropic\'s list prices: ' + Math.round(sp.tin / 100) / 10 + ' thousand tokens read and ' + Math.round(sp.tout / 100) / 10 + ' thousand written, thinking included' + (sp.searches ? ', plus ' + plural(sp.searches, 'web search', 'web searches') : '') + '.' : '';
       rl.textContent = '';
       (rs.lines || []).forEach(function (l) { rl.appendChild(h('li', {text: l})); });
       if (!rl.children.length) rl.appendChild(h('li', {text: rs.tried ? 'Nothing under this title and artist.' : 'None of the lookups answered, so this pack was written from the engine\'s memory alone.'}));
@@ -2467,11 +2472,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
       var wb = h('input', {type: 'checkbox', id: 'set-web'}); wb.checked = L.web;
       wb.addEventListener('change', function () { L.web = wb.checked; saveMeta(); refresh(); });
       body.appendChild(h('label', {class: 'check', for: 'set-web'}, [wb, 'Search the web before writing']));
-      body.appendChild(h('p', {class: 'hint', text: 'Every build first looks the recording up in MusicBrainz, Apple Music and Wikipedia, and reads tempo and key from AcousticBrainz where it has measured them. That part is free. With this on and your Anthropic key saved, the engine also searches the web for instruments, form and theme, up to four searches a song. Anthropic bills about one US cent a search plus the text it reads, so count on a few cents a song.'}));
+      body.appendChild(h('p', {class: 'hint', text: 'Every build first looks the recording up in MusicBrainz, Apple Music and Wikipedia, and reads tempo and key from AcousticBrainz where it has measured them. That part is free. With this on and your Anthropic key saved, the engine also searches the web for instruments, form and theme, up to four searches a song. Anthropic bills about one US cent a search plus the text it reads, so count on about five cents a song.'}));
       var key = h('input', {class: 'in mono', type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: keys.anthropic ? 'A key is saved on this device' : 'sk-ant-…'});
       var rem = h('input', {type: 'checkbox', id: 'ak-rem'}); rem.checked = !!ls.get('es6.akey') || !keys.anthropic;
       var msg = h('p', {class: 'msg', role: 'status'});
-      body.appendChild(field('Anthropic API key', key, 'The key stays on this device and is sent only to api.anthropic.com. A song costs a few cents at Anthropic\'s list prices. For paying customers the key moves to a server, in the accounts step.'));
+      body.appendChild(field('Anthropic API key', key, 'The key stays on this device and is sent only to api.anthropic.com. Claude\'s current models think before they write, and that thinking is billed. As a rough guide, a song costs about 5 cents on Fast, 15 to 30 on Balanced and 40 to 80 on Max, with the editor pass and the web search on. Each song shows what it actually cost. For paying customers the key moves to a server, in the accounts step.'));
       body.appendChild(h('label', {class: 'check', for: 'ak-rem'}, [rem, 'Remember the key on this device']));
       body.appendChild(h('div', {class: 'row'}, [
         h('button', {class: 'btn solid', type: 'button', text: 'Save the key', onclick: function () {
@@ -2627,16 +2632,42 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     if (status >= 500) return {code: 'overloaded'};
     return {code: 'api', message: m};
   }
-  function anthropicAsk(prompt, o) { return anthropicStream({model: MODELS[state.settings.tier] || MODELS.default, max_tokens: 12000, messages: [{role: 'user', content: prompt}]}, o); }
+  // Claude's 5.5 models think before they answer, and the thinking counts toward max_tokens even though it is not shown.
+  // So every call leaves room for it, and the effort level keeps the thinking, and the bill, in proportion.
+  var ROOM = 48000, EFFORT = {quick: 'low', default: 'medium', complex: 'medium'};
+  var PRICE = {'claude-haiku-5-5': [0.1, 0.5], 'claude-sonnet-5-5': [2, 10], 'claude-opus-5-5': [4, 20]};   // US dollars per million tokens in and out
+  function newSpend() { return {usd: 0, tin: 0, tout: 0, searches: 0, model: ''}; }
+  function addSpend(sp, model, u) {
+    if (!sp || !u) return;
+    var p = PRICE[model] || PRICE['claude-sonnet-5-5'];
+    sp.tin += u.tin || 0; sp.tout += u.tout || 0; sp.searches += u.searches || 0;
+    sp.usd += ((u.tin || 0) * p[0] + (u.tout || 0) * p[1]) / 1e6 + (u.searches || 0) * 0.01;
+  }
+  function money(usd) { return usd < 0.005 ? 'under a cent' : usd < 1 ? Math.max(1, Math.round(usd * 100)) + ' cents' : '$' + usd.toFixed(2); }
+  function anthropicAsk(prompt, o) {
+    var tier = MODELS[state.settings.tier] ? state.settings.tier : 'default';
+    return anthropicStream({model: MODELS[tier], max_tokens: ROOM, output_config: {effort: o.effort || EFFORT[tier]}, messages: [{role: 'user', content: prompt}]}, o);
+  }
   function anthropicStream(body, o) {
-    var text = '', stop = '';
+    var text = '', stop = '', why = '', usage = {tin: 0, tout: 0, searches: 0}, told = false;
     body.stream = true;
-    return fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST', signal: o.signal,
-      headers: {'content-type': 'application/json', 'x-api-key': keys.anthropic, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'},
-      body: JSON.stringify(body)
-    }).then(function (r) {
-      if (!r.ok) return r.json().then(function (j) { throw apiErr(r.status, j); }, function (e) { throw e && e.code ? e : apiErr(r.status, null); });
+    function tell() { if (!told && o.onUsage) { told = true; o.onUsage(body.model, usage); } }
+    function send() {
+      return fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST', signal: o.signal,
+        headers: {'content-type': 'application/json', 'x-api-key': keys.anthropic, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'},
+        body: JSON.stringify(body)
+      }).then(function (r) {
+        if (r.ok) return r;
+        return r.json().then(function (j) { return j; }, function () { return null; }).then(function (j) {
+          var e = apiErr(r.status, j);
+          // an account or gateway that does not know the effort setting: ask again without it
+          if (r.status === 400 && body.output_config && /output_config|effort/i.test(e.message || '')) { delete body.output_config; return send(); }
+          throw e;
+        });
+      });
+    }
+    return send().then(function (r) {
       var buf = '';
       function feed(chunk) {
         buf += chunk;
@@ -2645,9 +2676,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
           var line = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1);
           if (line.indexOf('data:') !== 0) continue;
           var d; try { d = JSON.parse(line.slice(5)); } catch (e) { continue; }
+          var u = d.type === 'message_start' ? d.message && d.message.usage : d.type === 'message_delta' ? d.usage : null, cb = d.content_block;
+          if (u) {
+            if (u.input_tokens != null) usage.tin = (+u.input_tokens || 0) + (+u.cache_read_input_tokens || 0) + (+u.cache_creation_input_tokens || 0);
+            if (u.output_tokens != null) usage.tout = +u.output_tokens || 0;
+            if (u.server_tool_use && u.server_tool_use.web_search_requests != null) usage.searches = +u.server_tool_use.web_search_requests || 0;
+          }
           if (o.onEvent) o.onEvent(d);
+          if (d.type === 'content_block_start' && cb && o.onPhase) o.onPhase(/thinking/.test(cb.type) ? 'thinking' : cb.type === 'text' ? 'writing' : cb.type);
           if (d.type === 'content_block_delta' && d.delta && d.delta.type === 'text_delta') { text += d.delta.text || ''; o.onText(text); }
-          else if (d.type === 'message_delta' && d.delta && d.delta.stop_reason) stop = d.delta.stop_reason;
+          else if (d.type === 'message_delta' && d.delta && d.delta.stop_reason) { stop = d.delta.stop_reason; var sd = d.delta.stop_details; why = sd && typeof sd === 'object' ? String(sd.category || sd.type || sd.reason || '').slice(0, 60) : ''; }
           else if (d.type === 'error') throw {code: 'api', message: d.error && d.error.message ? String(d.error.message).slice(0, 240) : ''};
         }
       }
@@ -2655,9 +2693,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
       var rd = r.body.getReader(), dec = new TextDecoder();
       return (function pump() { return rd.read().then(function (x) { if (x.done) { feed(dec.decode() + '\n'); return; } feed(dec.decode(x.value, {stream: true})); return pump(); }); })();
     }).then(function () {
-      if (!text.trim()) throw {code: 'empty_completion'};
-      return {text: text, truncated: stop === 'max_tokens', paused: stop === 'pause_turn'};
+      tell();
+      if (stop === 'refusal') throw {code: 'refused', category: why, text: text};
+      if (!text.trim()) throw {code: stop === 'max_tokens' ? 'no_room' : 'empty_completion', stop: stop};
+      return {text: text, truncated: stop === 'max_tokens', paused: stop === 'pause_turn', stop: stop, model: body.model};
     }, function (e) {
+      tell();
       if (e && e.name === 'AbortError') throw {code: 'cancelled', text: text};
       if (e && e.code) { if (text) e.text = text; throw e; }
       throw {code: 'network', text: text};
@@ -2673,9 +2714,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared' || c === 'capability_disabled' || c === 'capability_removed') return 'Claude is not switched on for this app in this view. Open Epic Sounds inside Claude and allow it to use Claude.';
     if (c === 'rate_limited') return e.reason === 'usage_limit' ? 'You have reached your Claude usage limit. Try again later.' : 'Too many requests at once. Wait a moment and try again.';
     if (c === 'session_expired') return 'Your Claude session has expired. Sign in again, then retry.';
-    if (c === 'refused') return 'Claude declined this one. Change the reference or the angle and try again.';
+    if (c === 'refused') return 'Claude declined this one' + (e.category ? ' (' + String(e.category).replace(/_/g, ' ') + ')' : '') + '. Change the reference or the angle and try again.';
+    if (c === 'no_room') return 'The engine spent its whole answer allowance thinking, twice, and never finished the song. Choose a lighter engine under You, Writing engine, and try again.';
     if (c === 'prompt_too_large') return 'That is too much text for one request. Shorten the angle or the lyrics.';
-    if (c === 'empty_completion' || c === 'bad_pack') return 'The engine returned an incomplete answer. Try again.';
+    if (c === 'empty_completion') return 'The engine sent back nothing. Try again.';
+    if (c === 'bad_pack') return 'The engine answered, but not in the form this app reads. Try again.';
     if (c === 'cut') return 'The answer was cut short, so nothing was changed.';
     if (c === 'bad_key') return 'The Anthropic API key was not accepted. Check it under You, Writing engine.';
     if (c === 'cors_blocked') return 'Your Anthropic organization does not allow calls from a browser. Use the Claude version to write, or a key from another workspace.';
@@ -2775,15 +2818,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
       return {ok: rs.some(function (x) { return x.ok; }), hit: hit};
     });
   }
-  function webResearch(inp, known, signal, onNote) {
-    var sources = [], open = {};
-    return anthropicStream({model: MODELS[state.settings.tier === 'quick' ? 'quick' : 'default'], max_tokens: 3000, tools: [{type: 'web_search_20250305', name: 'web_search', max_uses: 4}], messages: [{role: 'user', content: ES.buildResearchPrompt(inp, known)}]}, {signal: signal, onText: noop, onEvent: function (d) {
+  var webKept = {};
+  function webResearch(inp, known, signal, onNote, onUsage) {
+    var key = (inp.title + '\n' + inp.artist).toLowerCase(), old = webKept[key], sources = [], open = {};
+    if (old && Date.now() - old.at < 15 * 60000) { onNote('Using the web search from a moment ago…'); return Promise.resolve(clone(old.r)); }
+    return anthropicStream({model: MODELS.quick, max_tokens: 16000, output_config: {effort: 'medium'}, tools: [{type: 'web_search_20250305', name: 'web_search', max_uses: 4}], messages: [{role: 'user', content: ES.buildResearchPrompt(inp, known)}]}, {signal: signal, onText: noop, onUsage: onUsage, onEvent: function (d) {
       var cb = d.content_block;
       if (d.type === 'content_block_start' && cb && cb.type === 'server_tool_use') open[d.index] = '';
       else if (d.type === 'content_block_delta' && d.delta && d.delta.type === 'input_json_delta' && open[d.index] != null) open[d.index] += d.delta.partial_json || '';
       else if (d.type === 'content_block_stop' && open[d.index] != null) { try { var qy = JSON.parse(open[d.index]).query; if (qy) onNote('Searching the web: ' + String(qy).slice(0, 70)); } catch (e) {} delete open[d.index]; }
       else if (d.type === 'content_block_start' && cb && cb.type === 'web_search_tool_result' && Array.isArray(cb.content)) cb.content.forEach(function (x) { var u = x && ES.https(x.url); if (u && sources.length < 8 && !sources.some(function (k) { return k.url === u; })) sources.push({url: u, title: String(x.title || 'Source').slice(0, 120)}); });
-    }}).then(function (res) { var r = ES.parseResearch(res.text); r.sources = sources; return r; });
+    }}).then(function (res) { var r = ES.parseResearch(res.text); r.sources = sources; if (!res.truncated) webKept[key] = {at: Date.now(), r: clone(r)}; return r; });
   }
   var lookups = {};   // complete answers of the free lookup, kept for a quarter of an hour
   function freeLookup(inp, signal, onNote) {
@@ -2815,11 +2860,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
       return r;
     });
   }
-  function research(inp, signal, onNote, freeOnly) {
+  function research(inp, signal, onNote, freeOnly, onUsage) {
     return freeLookup(inp, signal, onNote).then(function (r) {
       if (freeOnly || !state.settings.web || engineKind() !== 'key') return r;
       onNote('Searching the web for the sound and the form…');
-      return webResearch(inp, ES.factLines(r), signal, onNote).then(function (web) {
+      return webResearch(inp, ES.factLines(r), signal, onNote, onUsage).then(function (web) {
         r.web = {found: web.found, note: web.note, facts: web.facts}; r.checked.push('the web');
         web.sources.forEach(function (x) { if (r.sources.length < 12) r.sources.push(x); });
         return r;
@@ -2876,10 +2921,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
   }
   function stopLive() { if (liveRaf) cancelAnimationFrame(liveRaf); liveRaf = 0; state.live = false; }
   function closeBuilding() { var d = $('#building'); try { if (d.open) d.close(); } catch (e) { d.removeAttribute('open'); } }
-  function runEdit(ask, song, onProgress) {
+  function runEdit(ask, song, onProgress, more) {
     var before = song.lyrics;
     ctl = new AbortController();
-    return ask(ES.buildEditPrompt(song, state.settings, ES.craftFindings(song)), {signal: ctl.signal, onText: function (t) { onProgress(t.length); }}).then(function (res) {
+    return ask(ES.buildEditPrompt(song, state.settings, ES.craftFindings(song)), Object.assign({signal: ctl.signal, onText: function (t) { onProgress(t.length); }, effort: state.settings.tier === 'complex' ? 'medium' : 'low'}, more || {})).then(function (res) {
       var pack = ES.parsePack(res.text);
       if (res.truncated) throw {code: 'cut'};
       if (!pack.LYRICS || !ES.editOk(before, ES.applyPack({}, {LYRICS: pack.LYRICS}).lyrics)) throw {code: 'bad_pack'};
@@ -2893,9 +2938,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     if (state.busy) return;
     var inp = readInputs();
     if (!inp.title || !inp.artist) { say('#build-msg', 'Enter the original song and the artist.', 'bad'); (inp.title ? $('#in-artist') : $('#in-title')).focus(); return; }
-    say('#build-msg', '');
+    say('#build-msg', ''); state.lastRaw = null; $('#btn-raw').hidden = true;
     setBusy(true);
-    function done() { building = null; state.generic = false; stopLive(); setBusy(false); }
+    var spend = newSpend();
+    function bill(model, u) { addSpend(spend, model, u); if (model !== MODELS.quick || !spend.model) spend.model = model; }
+    function cost() { return spend.usd > 0 ? ' About ' + money(spend.usd) + ' at Anthropic\'s list prices.' : ''; }
+    var tick = 0, awake = null, over = false;
+    function stopTick() { if (tick) { clearInterval(tick); tick = 0; } }
+    // a build can take minutes while the engine thinks; a phone that dims and sleeps would drop the connection
+    try { if (navigator.wakeLock && navigator.wakeLock.request) navigator.wakeLock.request('screen').then(function (l) { if (over) l.release(); else awake = l; }, noop); } catch (e) {}
+    function done() { over = true; stopTick(); if (awake) { try { awake.release(); } catch (e) {} awake = null; } building = null; state.generic = false; stopLive(); setBusy(false); }
     state.unknown = null; renderUnknown();
     getAsk().then(function (ask) {
       if (!ask) { say('#build-msg', noEngine(), 'bad'); return; }
@@ -2906,43 +2958,79 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
       try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); }
       ctl = new AbortController();
       var signal = ctl.signal;
-      return (ENV.pages ? research(inp, signal, function (t) { $('#bd-sub').textContent = t; }) : Promise.resolve(null)).then(function (r) {
+      function note(t) { $('#bd-sub').textContent = t; }
+      // the models think before they write and show nothing while they do, so the wait gets a clock
+      var thinkLabel = 'The engine is thinking the song through… ';
+      function phase(p) {
+        stopTick();
+        if (p !== 'thinking' || song.lyrics || song.title) return;
+        var t0 = Date.now();
+        function show() { var sec = Math.round((Date.now() - t0) / 1000); note(thinkLabel + Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2)); }
+        show(); tick = setInterval(show, 1000);
+      }
+      // Thinking counts toward the answer allowance. If it eats the allowance before the song is whole, ask once more with less thinking.
+      function writeDraft(effort, second) {
+        state.live = true;
+        function again() {
+          if (signal.aborted) throw {code: 'cancelled'};
+          ['match', 'matchNote', 'anchor', 'title', 'style', 'exclude', 'lyrics', 'tip'].forEach(function (k) { song[k] = ''; });
+          song.dna = {}; song.radar = {}; song.plan = {}; song.notes = [];
+          stopTick(); setSteps('dna'); paintBuilding(); thinkLabel = 'It thought so long that it ran out of room. Writing again with less thinking… '; note(thinkLabel);
+          return writeDraft('low', true);
+        }
+        return ask(ES.buildClonePrompt(inp, state.settings), {signal: signal, onText: live, onPhase: phase, onUsage: bill, effort: effort}).then(function (res) {
+          stopLive();
+          ES.applyPack(song, ES.parsePack(res.text));
+          if (res.truncated && !second) return again();
+          if (!song.lyrics && !song.style && song.match === 'low') return res;
+          if (!song.lyrics || !song.style) { state.lastRaw = {model: res.model || '', stop: res.stop || '', text: String(res.text || '').slice(0, 20000)}; throw {code: res.truncated ? 'no_room' : 'bad_pack'}; }
+          return res;
+        }, function (err) {
+          stopLive();
+          if (err && err.code === 'no_room' && !second) return again();
+          throw err;
+        });
+      }
+      return (ENV.pages ? research(inp, signal, note, false, bill) : Promise.resolve(null)).then(function (r) {
         if (r) { inp.research = r.lines; inp.researched = r.tried; inp.cover = {checked: r.checked, down: r.down}; song.research = {tried: r.tried, found: r.found, lines: r.lines, sources: r.sources, checked: r.checked, down: r.down, web: !!r.web, webNote: r.webNote || '', at: r.at}; }
         setSteps('dna'); paintBuilding();
-        return ask(ES.buildClonePrompt(inp, state.settings), {signal: signal, onText: live});
+        return writeDraft('', false);
       }).then(function (res) {
-        stopLive();
-        ES.applyPack(song, ES.parsePack(res.text));
         if (!song.lyrics && !song.style && song.match === 'low') return {unknown: true};
-        if (!song.lyrics || !song.style) throw {code: 'bad_pack'};
         saveSong(song, true); paintBuilding();
         if (res.truncated || !state.settings.edit) return {cut: !!res.truncated};
         setSteps('edit');
         $('#bd-sub').textContent = 'First draft saved. Editing the weak lines…';
-        return runEdit(ask, song, function (n) { $('#bd-sub').textContent = 'First draft saved. Editing the weak lines… ' + n + ' characters'; }).then(function () { saveSong(song, true); return {edited: true}; }, function (err) { aiGone(err); return {editErr: err}; });
+        return runEdit(ask, song, function (n) { $('#bd-sub').textContent = 'First draft saved. Editing the weak lines… ' + n + ' characters'; }, {onUsage: bill, onPhase: function (p) { stopTick(); if (p === 'thinking') note('First draft saved. The editor is reading it…'); }}).then(function () { saveSong(song, true); return {edited: true}; }, function (err) { aiGone(err); return {editErr: err}; });
       }).then(function (r) {
         if (r.unknown) {
           closeBuilding();
           state.unknown = {title: inp.title, artist: inp.artist, note: song.matchNote || '', tried: !!(song.research && song.research.tried && !song.research.found), down: !!(song.research && !song.research.tried)};
-          say('#build-msg', ''); renderUnknown();
+          say('#build-msg', spend.usd > 0 ? 'Nothing was written.' + cost() : ''); renderUnknown();
           try { $('#unknown').scrollIntoView({block: 'center'}); } catch (e) {}
           return;
         }
         setSteps('guard');
+        if (spend.usd > 0) { song.spend = {usd: Math.round(spend.usd * 1000) / 1000, tin: spend.tin, tout: spend.tout, searches: spend.searches, model: spend.model}; saveSong(song, true); }
         state.song = song; state.touched = true; state.seg = 'overview'; state.lyEdit = false; state.live = false;
         refreshChecks(); setSteps('done');
         var g = tally(state.checks), c = tally(state.craft), head = r.cut ? 'The answer was cut short, so check the last section. ' : r.editErr ? (r.editErr.code === 'cancelled' ? 'Stopped during the editor pass. ' : 'The editor pass did not finish. ') + 'The first draft is saved. ' : r.edited ? 'Built, edited and saved. ' : 'Built and saved. ';
         var tail = g.bad ? 'The guard found ' + plural(g.bad, 'thing', 'things') + ' to fix.' : c.warn ? 'Clear to render, with ' + plural(c.warn, 'craft flag', 'craft flags') + '.' : 'Clear to render.';
         closeBuilding(); show('song'); $('#s-song').scrollTop = 0;
-        say('#build-msg', head + tail, g.bad || r.cut || r.editErr ? 'warn' : 'ok'); toast(head + tail);
+        say('#build-msg', head + tail + cost(), g.bad || r.cut || r.editErr ? 'warn' : 'ok'); toast(head + tail);
       }).catch(function (err) {
         stopLive(); closeBuilding();
         var cancelled = err && err.code === 'cancelled';
         if (err && err.text) ES.applyPack(song, ES.parsePack(err.text));
         if (song.lyrics && song.style && (!err || err.code !== 'refused')) {
           saveSong(song, true); state.song = song; state.seg = 'overview'; show('song');
-          say('#build-msg', (cancelled ? 'Stopped early.' : aiMessage(err)) + ' The unfinished draft was kept.', 'warn'); toast((cancelled ? 'Stopped early.' : aiMessage(err)) + ' The unfinished draft was kept.');
-        } else say('#build-msg', cancelled ? 'Stopped. Nothing was saved.' : aiMessage(err), cancelled ? '' : 'bad');
+          if (spend.usd > 0) song.spend = {usd: Math.round(spend.usd * 1000) / 1000, tin: spend.tin, tout: spend.tout, searches: spend.searches, model: spend.model};
+          saveSong(song, true);
+          say('#build-msg', (cancelled ? 'Stopped early.' : aiMessage(err)) + ' The unfinished draft was kept.' + cost(), 'warn'); toast((cancelled ? 'Stopped early.' : aiMessage(err)) + ' The unfinished draft was kept.');
+        } else {
+          say('#build-msg', (cancelled ? 'Stopped. Nothing was saved.' : aiMessage(err)) + (spend.usd > 0 ? ' That attempt cost about ' + money(spend.usd) + '.' : ''), cancelled ? '' : 'bad');
+          $('#btn-raw').hidden = !(state.lastRaw && !cancelled);
+        }
         aiGone(err);
         if (err && !err.code && window.console) console.error(err);
       });
@@ -3458,6 +3546,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     $('#btn-back').addEventListener('click', function () { show(state.screen === 'playlist' ? 'playlists' : state.tab); });
 
     $('#f-clone').addEventListener('submit', build);
+    $('#btn-raw').addEventListener('click', function () { var r = state.lastRaw; if (r) copyText('Epic Sounds ' + VERSION + ', model ' + (r.model || '?') + ', stop reason ' + (r.stop || '?') + '\n\n' + r.text, 'Answer'); });
     ['#in-title', '#in-artist'].forEach(function (x) { $(x).addEventListener('input', function () { if (state.unknown) { state.unknown = null; renderUnknown(); } }); });
     $('#in-title').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('#in-artist').focus(); } });
     $$('.stopper').forEach(function (b) { b.addEventListener('click', function () { if (ctl) ctl.abort(); }); });
