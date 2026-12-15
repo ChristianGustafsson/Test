@@ -906,7 +906,7 @@ var ES = (function () {
     }
     if (close) add('bad', 'Too close to the original', close, 'fix-title', 'New title and hook');
     if ((nA || nT) && !hits.length && !close) add('ok', 'No original name, title or hook phrase in the pack');
-    if (s.match === 'low') add(s.inputs && s.inputs.generic ? 'warn' : 'bad', 'The engine could not identify this song', 'This pack follows the general sound of the artist, not this recording. Add what you know under About the original and build again.');
+    if (s.match === 'low') { if (s.inputs && s.inputs.generic) add('warn', 'The engine could not identify this song', 'This pack follows the general sound of the artist, not this recording. Add what you know under About the original and build again.'); else add('bad', 'The engine could not identify this song', 'This pack follows the general sound of the artist, not this recording. Add what you know under About the original and build again, or keep it as it is.', 'keep-generic', 'Keep it as it is'); }
     else if (s.research && s.research.tried && !s.research.found) add('warn', 'The lookup found no trace of this recording', 'The sound comes from the engine\'s memory alone. Check the spelling of the title and the artist.');
     else if (s.research && !s.research.tried) add('warn', 'The lookup could not be reached', 'This pack was written from the engine\'s memory alone. Build again when the lookup works, or add what you know under About the original.');
 
@@ -2006,7 +2006,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     if (!u) return;
     $('#unknown-text').textContent = 'The engine could not identify “' + u.title + '” by ' + u.artist + ', so it did not write a song. ' + (u.note ? u.note + ' ' : '') + (u.tried ? 'The lookup found no trace of it either.' : u.down ? 'The lookup could not be reached this time.' : '');
     acts.textContent = '';
-    acts.appendChild(h('button', {class: 'btn sm solid', type: 'button', text: 'Tell it about the song', onclick: OPTSHEETS.notes}));
+    if (!ENV.pages) acts.appendChild(h('a', {class: 'btn sm solid', href: String(state.settings.renderUrl || APP_URL).split('#')[0] + '#find=' + ES.findCode(u.title, u.artist), target: '_blank', rel: 'noopener', text: 'Look it up in the app'}));
+    acts.appendChild(h('button', {class: 'btn sm' + (ENV.pages ? ' solid' : ''), type: 'button', text: ENV.pages ? 'Tell it about the song' : 'Paste what it found', onclick: OPTSHEETS.notes}));
     acts.appendChild(h('button', {class: 'btn sm', type: 'button', text: 'Check the spelling', onclick: function () { try { $('#in-title').focus(); $('#in-title').select(); } catch (e) {} }}));
     acts.appendChild(h('button', {class: 'btn sm', type: 'button', text: 'Build from the artist\'s general sound', onclick: function () { state.generic = true; build(); }}));
   }
@@ -2223,6 +2224,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
       var re = new RegExp(escRe(s.ref.artist), 'gi');
       ['title', 'style', 'exclude'].forEach(function (k) { s[k] = String(s[k] || '').replace(re, '').replace(/\s{2,}/g, ' ').replace(/\s+([,.;])/g, '$1').trim(); });
       state.editAt = Date.now(); saveSong(s, true); renderSong(); toast('Name removed');
+    } else if (code === 'keep-generic') {
+      if (!s) return;
+      s.inputs = Object.assign({}, s.inputs, {generic: true});
+      state.editAt = Date.now(); saveSong(s, true); renderSong(); toast('Kept as it is');
     } else if (FIX[code]) revise(FIX[code], 'lyrics', '#craft-msg');
   }
   function renderBar() {
