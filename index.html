@@ -1794,21 +1794,35 @@ var ES = (function () {
   }
   // "Verse 1: 1-8 | Chorus: 9-12": the parts of the song as ranges of its numbered lines. Valid only when the ranges
   // run in order and cover every line exactly once.
-  var CUTNAME = /^(intro|verse(?: \d{1,2})?|pre-?chorus(?: \d)?|chorus(?: \d)?|final chorus|post-?chorus|bridge(?: \d)?|outro|hook|refrain|interlude)$/i;
+  function cutName(raw) {
+    var l = String(raw || '').toLowerCase().replace(/[^a-z0-9 \-]/g, ' ').replace(/\s+/g, ' ').trim(), num = (l.match(/\b(\d{1,2})\b/) || [])[1];
+    if (!l) return '';
+    if (/pre.?chorus|\bpre\b|build/.test(l)) return 'Pre-Chorus';
+    if (/post.?chorus/.test(l)) return 'Post-Chorus';
+    if (/chorus|refrain|hook/.test(l)) return 'Chorus';
+    if (/verse/.test(l)) return 'Verse' + (num ? ' ' + num : '');
+    if (/intro/.test(l)) return 'Intro';
+    if (/outro|coda|\btag\b|ad.?libs?|ending/.test(l)) return 'Outro';
+    return 'Bridge';   // bridge, middle eight, spoken part, breakdown, interlude
+  }
+  var NOSONG = /^(?:the )?(?:intro|outro|solo|guitar solo|instrumental|instrumental break|break|interlude|fade|fade out)$/i;
   function parseCuts(form, n) {
     var out = [], next = 1, ok = true;
     n = +n || 0;
     String(form || '').split(/[|\n;]+/).forEach(function (piece) {
-      piece = piece.replace(/^[\s*\-•]+|[\s.]+$/g, '');
+      piece = piece.replace(/\([^)]*\)/g, ' ').replace(/^[\s*\-•]+|[\s.]+$/g, '').replace(/\s+/g, ' ');
       if (!piece || !ok) return;
-      var m = piece.match(/^(?:\d{1,2}[.)]\s+)?([A-Za-z][A-Za-z\- ]*?(?: \d{1,2})?)\s*[:=,]?\s*(?:lines?\s*)?(\d{1,3})\s*(?:(?:-|–|—|to)\s*(\d{1,3}))?$/i);
-      if (!m) { ok = false; return; }
-      var name = m[1].replace(/\s+/g, ' ').trim(), from = +m[2], to = m[3] ? +m[3] : from;
-      if (!CUTNAME.test(name) || from !== next || to < from || to - from > 23) { ok = false; return; }
-      name = name.toLowerCase().replace(/^pre-?chorus/, 'Pre-Chorus').replace(/^post-?chorus/, 'Post-Chorus').replace(/^final chorus/, 'Chorus').replace(/^(hook|refrain)$/, 'Chorus').replace(/^interlude$/, 'Bridge');
-      out.push({name: name.charAt(0).toUpperCase() + name.slice(1), from: from, to: to});
+      var m = piece.match(/^(?:\d{1,2}[.)]\s+)?([A-Za-z][A-Za-z\- ]*?(?: \d{1,2})?)\s*[:=,]?\s*(?:lyric )?(?:lines?\s*)?(\d{1,3})\s*(?:(?:-|–|—|to)\s*(\d{1,3}))?$/i);
+      // a stretch with no singing, named without lines, takes none of them
+      if (!m) { if (!NOSONG.test(piece.replace(/[:=,\s]+$/, ''))) ok = false; return; }
+      var from = +m[2], to = m[3] ? +m[3] : from;
+      if (from !== next || to < from || to - from > 23) { ok = false; return; }
+      out.push({name: cutName(m[1]), from: from, to: to});
       next = to + 1;
     });
+    // verses are numbered in the order they come, whatever numbers were given
+    var v = 0;
+    out.forEach(function (c) { if (/^Verse/.test(c.name)) c.name = 'Verse ' + (++v); });
     return ok && out.length >= 2 && out.length <= 60 && n > 0 && next === n + 1 ? out : null;
   }
   // a stanza on the page often holds a verse and its chorus with no blank line between them
@@ -1889,6 +1903,8 @@ var ES = (function () {
       var t0 = p.lines.length && p.lines[0].t != null ? Math.round(p.lines[0].t) : -1;
       return {k: p.k, name: oneLine(p.name, 40), same: same, t: t0, brk: brk > 6 ? brk : 0, lines: lines};
     });
+    // what follows the last sung line is the outro, not a break
+    if (secs.length) secs[secs.length - 1].brk = 0;
     var first = all.filter(function (l) { return l.t != null; })[0], lastT = all.filter(function (l) { return l.t != null; }).pop(), dur = +o.duration > 0 ? Math.round(+o.duration) : 0;
     return {v: 1, mode: mode, n: total, dur: dur, timed: spans.length >= total * 0.6 ? 1 : 0, intro: first ? Math.round(first.t) : -1, outro: dur && lastT ? Math.max(0, Math.round(dur - lastT.t - (med || 0))) : -1, first: firstOf, secs: secs};
   }
@@ -3018,10 +3034,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     sw.checked = !!state.settings.json; sw.disabled = state.busy;
     $('#pk-json').textContent = state.live ? '' : on ? JSON.stringify(JSON.parse(js), null, 1) : sent;
     $('#pk-json').hidden = state.live || !sent;
-    $('#pk-json-hint').textContent = state.live ? 'The prompt appears when the song is written.' : on ? 'This goes to Suno as the style: ' + js.length + ' of ' + max + ' characters, built field by field from the sound sheet of this song. Switch Detailed JSON off to send the standard paragraph below.' : !state.settings.json ? 'The standard paragraph goes to Suno. Switch Detailed JSON on to send the sound sheet as structured fields.' : s.sheetOff && js ? 'The paragraph was changed after the sound sheet was written, so the paragraph is sent. Update the JSON to send the change as structured fields.' : 'This song has no sound sheet, so the standard paragraph is sent. Songs built from now on carry one.';
+    $('#pk-json-hint').textContent = state.live ? 'The prompt appears when the song is written.' : on ? 'This goes to Suno as the style: ' + js.length + ' of ' + max + ' characters, built field by field from the sound sheet of this song. Switch Detailed JSON off to send the standard paragraph below.' : !state.settings.json ? 'The standard paragraph goes to Suno. Switch Detailed JSON on to send the sound sheet as structured fields.' : s.sheetOff && js ? 'The paragraph was changed after the sound sheet was written, so the paragraph is sent. Update the JSON to send the change as structured fields.' : 'This song has no sound sheet yet, so the standard paragraph is sent. Make the JSON builds one from the paragraph. Songs built from now on carry one.';
     acts.textContent = '';
     acts.appendChild(h('button', {class: 'btn sm', type: 'button', text: 'Copy the prompt', onclick: function () { copyText(ES.sunoStyle(s, {json: state.settings.json, styleMax: max}), 'Prompt'); }}));
     acts.appendChild(h('button', {class: 'btn sm', type: 'button', text: 'Copy the pack as JSON', onclick: function () { copyText(ES.exportJson(s, {json: state.settings.json, styleMax: max}), 'Pack'); }}));
+    // a song from before the sound sheet can get one from its paragraph
+    if (state.settings.json && !js && s.style && !s.example && !state.busy) acts.appendChild(h('button', {class: 'btn sm solid', type: 'button', text: 'Make the JSON', onclick: function () { revise('Build @@SHEET from the current @@STYLE paragraph, field by field, so that both say the same thing. Return @@STYLE unchanged, then @@SHEET.', 'sound', '#revise-msg'); }}));
     if (state.settings.json && s.sheetOff && js && !state.busy) acts.appendChild(h('button', {class: 'btn sm solid', type: 'button', text: 'Update the JSON', onclick: function () { revise('Rebuild @@SHEET from the current @@STYLE paragraph, field by field, so that both say the same thing. Return @@STYLE unchanged, then @@SHEET.', 'sound', '#revise-msg'); }}));
   }
   var VOICELANES = [['type', 'Type'], ['range', 'Range'], ['tone', 'Tone'], ['delivery', 'Delivery'], ['phrasing', 'Phrasing'], ['artifacts', 'Artefacts'], ['accent', 'Accent'], ['backing', 'Backing'], ['parts', 'Verse and chorus']];
