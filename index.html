@@ -755,7 +755,7 @@ var ES = (function () {
     '@@MATCH',
     'high, medium or low, then one or two short sentences: what identifies the recording, and which parts you inferred. High only when the recording is identified and you know how it sounds. Medium when it is identified and parts of the sound are inferred. Low when you cannot identify it.',
     '@@FORM',
-    'when a LYRIC GRID is given: a label for each of its parts, in order, as 1 Verse 1 | 2 Pre-Chorus | 3 Chorus, using only Intro, Verse with a number, Pre-Chorus, Chorus, Post-Chorus, Bridge and Outro. Otherwise the section order as you know it.',
+    'when a LYRIC GRID is given: the parts of the song as ranges of the numbered lyric lines, in order, every line in exactly one part, as Verse 1: 1-8 | Pre-Chorus: 9-10 | Chorus: 11-14 | Verse 2: 15-22. Use only Intro, Verse with a number, Pre-Chorus, Chorus, Post-Chorus, Bridge and Outro. Follow how the song is really built: the blank lines of the lyric and the parts of the grid are a first guess from the page and are often wrong, so split a block that holds a verse and its chorus, and join what belongs together. No part longer than 24 lines. Otherwise the section order as you know it.',
     '@@THEME',
     'what the song is about and how the singer stands toward it, in one or two plain lines that use none of its wording',
     '@@STORY',
@@ -802,7 +802,7 @@ var ES = (function () {
     'nasality=N aggression=N breathiness=N vibrato=N rasp=N dynamics=N (each 0 to 10, for the voice you described)'
   ].join('\n');
   function buildForensicPrompt(inp) {
-    var grid = gridText(inp.grid);
+    var grid = gridText(inp.grid, true);
     return [
       'You are the forensic desk of Epic Sounds, a private songwriting studio. A songwriter will write a NEW, original song that resembles an existing recording in sound, form and feeling. Describe that recording so exactly that a writer and a producer who have never heard it could work from your sheet. You describe. You never reproduce.',
       '',
@@ -823,7 +823,7 @@ var ES = (function () {
       researchBlock(inp.research, inp.researched, inp.cover),
       'NOTES FROM THE USER ABOUT THE ORIGINAL (data): ' + (inp.notes ? q(inp.notes, 2000) : 'none.'),
       grid || 'LYRIC GRID: none. The lyric of the original was not available.',
-      inp.lyric ? 'LYRIC OF THE ORIGINAL (data, for analysis only, never to be quoted):\n"""\n' + String(inp.lyric).replace(/"""/g, '"').replace(/@@/g, '').slice(0, 9000) + '\n"""' : 'LYRIC OF THE ORIGINAL: not available. Work from RESEARCH and from what you know for certain.'
+      inp.lyric ? 'LYRIC OF THE ORIGINAL (data, for analysis only, never to be quoted; the number before each line is its number in the grid):\n"""\n' + numberedLyric(String(inp.lyric).replace(/"""/g, '"').replace(/@@/g, '')).slice(0, 9500) + '\n"""' : 'LYRIC OF THE ORIGINAL: not available. Work from RESEARCH and from what you know for certain.'
     ].join('\n');
   }
   function fieldsOf(text, keys, max) {
@@ -863,6 +863,12 @@ var ES = (function () {
     song.dna = Object.assign({}, song.dna || {}, d);
     var cut = scrubSheet(song);
     if (cut) song.scrubbed = cut; else delete song.scrubbed;
+    return song;
+  }
+  // after the grid has been cut again along the parts the forensic desk named
+  function gridDna(song) {
+    if (!song || !song.grid) return song;
+    song.dna = Object.assign({}, song.dna || {}, {form: oneLine(gridForm(song.grid), 600), meter: oneLine(gridMeter(song.grid), 600), rhyme: oneLine(gridRhyme(song.grid), 600)});
     return song;
   }
   function sheetBlock(s) {
@@ -1339,7 +1345,7 @@ var ES = (function () {
   function cleanGrid(g) {
     if (!g || typeof g !== 'object' || !Array.isArray(g.secs) || !g.secs.length) return null;
     function int(v, max) { v = Math.round(+v); return v >= 0 && v <= max ? v : 0; }
-    var secs = g.secs.slice(0, 40).map(function (x, i) {
+    var secs = g.secs.slice(0, 60).map(function (x, i) {
       if (!x || !Array.isArray(x.lines)) return null;
       return {k: /^(verse|pre|chorus|post|bridge|intro|outro|other)$/.test(x.k) ? x.k : 'other', name: oneLine(x.name, 40) || 'Part ' + (i + 1), same: x.same >= 0 && x.same < i ? Math.round(x.same) : -1, t: x.t >= 0 ? int(x.t, 7200) : -1, brk: int(x.brk, 600),
         lines: x.lines.slice(0, 24).map(function (l) { l = Array.isArray(l) ? l : []; return [int(l[0], 60), /^[A-Z]$/.test(l[1]) ? l[1] : '', /^[a-zåäöü]{1,4}$/.test(l[2]) ? l[2] : '', int(l[3], 500), l[4] ? 1 : 0, int(l[5], 900), l[6] ? 1 : 0]; })};
@@ -1721,15 +1727,17 @@ var ES = (function () {
     return out.sort(function (a, b) { return a.t - b.t; });
   }
   function stanzasOf(plain) {
-    var out = [], cur = null, name = '';
+    var out = [], cur = null, name = '', total = 0;
     String(plain || '').split(/\r?\n/).forEach(function (raw) {
       var line = raw.trim(), m = line.match(/^\[([^\]]{1,40})\]$/);
       if (m) { cur = null; name = m[1].replace(/[:,].*$/, '').trim(); return; }
       if (!line) { cur = null; return; }
       if (/^\(?\s*(instrumental|solo|guitar solo|interlude|break)\s*\)?$/i.test(line)) { cur = null; return; }
-      if (out.length >= 40 && !cur) return;
+      if (out.length >= 60 && !cur) return;
+      // a page with no blank lines is one long block; it is split into parts later, never cut short here
+      if (total >= 400) return;
       if (!cur) { cur = {name: name, lines: []}; out.push(cur); name = ''; }
-      if (cur.lines.length < 24) cur.lines.push(line.slice(0, 300));
+      cur.lines.push(line.slice(0, 300)); total++;
     });
     return out;
   }
@@ -1752,7 +1760,7 @@ var ES = (function () {
     var chorus = -1, best = 0;
     groups.forEach(function (grp, gi) { var sc = grp.length >= 2 ? grp.length * 3 + hits(grp) : 0; if (sc > best) { best = sc; chorus = gi; } });
     if (chorus < 0 && titleKey && parts.length > 2) groups.forEach(function (grp, gi) { var sc = hits(grp); if (sc > best) { best = sc; chorus = gi; } });
-    var chorusAt = chorus >= 0 ? groups[chorus] : [], verses = 0, seenChorus = 0, bridged = false;
+    var chorusAt = chorus >= 0 ? groups[chorus] : [], verses = 0, seenChorus = 0, bridged = false, verseShape = null;
     parts.forEach(function (p, i) {
       if (p.name) { p.k = kindOf(p.name); if (p.k === 'other') p.k = /^intro/i.test(p.name) ? 'intro' : /^outro/i.test(p.name) ? 'outro' : 'other'; return; }
       var grp = groups[p.g];
@@ -1762,10 +1770,13 @@ var ES = (function () {
         p.k = before * 2 >= grp.length ? 'pre' : after * 2 >= grp.length ? 'post' : 'chorus';
         return;
       }
-      var later = chorusAt.some(function (x) { return x > i; });
-      if (!bridged && seenChorus >= 2 && later && verses >= 2) { p.k = 'bridge'; bridged = true; return; }
+      var later = chorusAt.some(function (x) { return x > i; }), shape = p.lines ? p.lines.map(function (l) { return l.n; }) : null;
+      // a part built like the verses is another verse; a bridge is built differently
+      var likeVerse = !!(shape && verseShape && shape.length === verseShape.length && shape.reduce(function (d, n, x) { return d + Math.abs(n - verseShape[x]); }, 0) <= shape.length * 1.5);
+      if (!bridged && seenChorus >= 2 && later && verses >= 2 && !likeVerse) { p.k = 'bridge'; bridged = true; return; }
       if (i === parts.length - 1 && seenChorus >= 1 && p.keys.length <= 2) { p.k = 'outro'; return; }
       p.k = 'verse'; verses++;
+      if (!verseShape && shape) verseShape = shape;
     });
     var count = {};
     parts.forEach(function (p) {
@@ -1774,10 +1785,61 @@ var ES = (function () {
       p.name = SECNAME[p.k] + (p.k === 'verse' ? ' ' + count[p.k] : '');
     });
   }
+  // the lyric with every sung line numbered, the way the grid counts them
+  function numberedLyric(plain) {
+    var n = 0;
+    return stanzasOf(plain).map(function (s) { return s.lines.map(function (l) { return (++n) + '| ' + l; }).join('\n'); }).join('\n\n');
+  }
+  // "Verse 1: 1-8 | Chorus: 9-12": the parts of the song as ranges of its numbered lines. Valid only when the ranges
+  // run in order and cover every line exactly once.
+  var CUTNAME = /^(intro|verse(?: \d{1,2})?|pre-?chorus(?: \d)?|chorus(?: \d)?|final chorus|post-?chorus|bridge(?: \d)?|outro|hook|refrain|interlude)$/i;
+  function parseCuts(form, n) {
+    var out = [], next = 1, ok = true;
+    n = +n || 0;
+    String(form || '').split(/[|\n;]+/).forEach(function (piece) {
+      piece = piece.replace(/^[\s*\-•]+|[\s.]+$/g, '');
+      if (!piece || !ok) return;
+      var m = piece.match(/^(?:\d{1,2}[.)]\s+)?([A-Za-z][A-Za-z\- ]*?(?: \d{1,2})?)\s*[:=,]?\s*(?:lines?\s*)?(\d{1,3})\s*(?:(?:-|–|—|to)\s*(\d{1,3}))?$/i);
+      if (!m) { ok = false; return; }
+      var name = m[1].replace(/\s+/g, ' ').trim(), from = +m[2], to = m[3] ? +m[3] : from;
+      if (!CUTNAME.test(name) || from !== next || to < from || to - from > 23) { ok = false; return; }
+      name = name.toLowerCase().replace(/^pre-?chorus/, 'Pre-Chorus').replace(/^post-?chorus/, 'Post-Chorus').replace(/^final chorus/, 'Chorus').replace(/^(hook|refrain)$/, 'Chorus').replace(/^interlude$/, 'Bridge');
+      out.push({name: name.charAt(0).toUpperCase() + name.slice(1), from: from, to: to});
+      next = to + 1;
+    });
+    return ok && out.length >= 2 && out.length <= 60 && n > 0 && next === n + 1 ? out : null;
+  }
+  // a stanza on the page often holds a verse and its chorus with no blank line between them
+  function splitStanzas(parts, cap) {
+    var out = [];
+    parts.forEach(function (p) {
+      if ((p.name && p.lines.length <= 24) || p.lines.length < 4) { out.push(p); return; }
+      var n = p.lines.length, R = p.lines.map(function (l) { return !!l.rep; }), cut = {}, i = 0, j;
+      // where a run of two or more refrain lines (lines that come again later or came before, at least four lines away) begins or ends
+      while (i < n) { j = i; while (j < n && R[j] === R[i]) j++; if (R[i] && j - i >= 2) { if (i >= 2) cut[i] = 1; if (n - j >= 2) cut[j] = 1; } i = j; }
+      // and where the singing stops for a long time
+      p.lines.forEach(function (l, x) { if (x >= 1 && n - 1 - x >= 2 && (l.span > cap || l.rest > 6)) cut[x + 1] = 1; });
+      var at = Object.keys(cut).map(Number).sort(function (a, b) { return a - b; }), from = 0;
+      at.concat([n]).forEach(function (to) { if (to > from) out.push({name: '', keys: p.keys.slice(from, to), lines: p.lines.slice(from, to)}); from = to; });
+    });
+    // whatever is still longer than a part can be goes into even pieces
+    var even = [];
+    out.forEach(function (p) {
+      var n = p.lines.length, k = Math.ceil(n / 16), size = Math.ceil(n / k);
+      if (n <= 24) { even.push(p); return; }
+      for (var x = 0; x < n; x += size) even.push({name: x ? '' : p.name, keys: p.keys.slice(x, x + size), lines: p.lines.slice(x, x + size)});
+    });
+    return even.slice(0, 60);
+  }
   function forensics(plain, synced, o) {
     o = o || {};
     var st = stanzasOf(plain), lrc = parseLrc(synced), text = st.map(function (s) { return s.lines.join('\n'); }).join('\n');
     if (!st.length) return null;
+    var flat = [], where = {}, cuts = Array.isArray(o.cuts) ? o.cuts : null, fi = 0;
+    st.forEach(function (s) { s.lines.forEach(function (l) { var k = lineKey(l); if (k) (where[k] = where[k] || []).push(flat.length); flat.push(l); }); });
+    function comesAgain(k, at) { return !!(k && k.split(' ').length > 1 && where[k] && where[k].some(function (x) { return Math.abs(x - at) >= 4; })); }
+    // the forensic desk has read the song and says where its parts begin and end
+    if (cuts && cuts.length && cuts[cuts.length - 1].to === flat.length) st = cuts.map(function (c) { return {name: c.name, lines: flat.slice(c.from - 1, c.to)}; }); else cuts = null;
     var mode = detectMode(text), titleKey = normU(o.title || ''), seen = {}, total = 0, li = 0;
     // line timings: walk the timed lines in step with the plain ones
     var timed = lrc.filter(function (x) { return x.text; }), tp = 0;
@@ -1791,14 +1853,15 @@ var ES = (function () {
         }
         if (k) seen[k] = (seen[k] || 0) + 1;
         total++;
-        return {n: countLine(ln, mode), end: snd.end, key: snd.key, k: k, t: t, span: t != null && next != null ? next - t : 0, rest: rest, title: titleKey && has(k, titleKey) ? 1 : 0};
+        return {n: countLine(ln, mode), end: snd.end, key: snd.key, k: k, t: t, span: t != null && next != null ? next - t : 0, rest: rest, title: titleKey && has(k, titleKey) ? 1 : 0, rep: comesAgain(k, fi++)};
       });
       return {name: s.name, keys: keys, lines: lines};
     });
-    labelParts(parts, titleKey);
     var all = [], firstOf = {};
     parts.forEach(function (p) { p.lines.forEach(function (l) { all.push(l); }); });
     var spans = all.map(function (l) { return l.span; }).filter(function (x) { return x > 0.2; }), med = median(spans), cap = Math.max(med * 2.2, 9);
+    if (!cuts) parts = splitStanzas(parts, cap);
+    labelParts(parts, titleKey);
     var dens = median(all.filter(function (l) { return l.span > 0.2 && l.span <= cap && l.n; }).map(function (l) { return l.n / l.span; }));
     var rep = 0, repOf = {};
     var secs = parts.map(function (p, pi) {
@@ -1824,13 +1887,15 @@ var ES = (function () {
     return {v: 1, mode: mode, n: total, dur: dur, timed: spans.length >= total * 0.6 ? 1 : 0, intro: first ? Math.round(first.t) : -1, outro: dur && lastT ? Math.max(0, Math.round(dur - lastT.t - (med || 0))) : -1, first: firstOf, secs: secs};
   }
   function clock(s) { return Math.floor(s / 60) + ':' + ('0' + Math.round(s) % 60).slice(-2); }
-  function gridText(g) {
+  function gridText(g, numbered) {
     if (!g || !Array.isArray(g.secs) || !g.secs.length) return '';
+    var at = 0;
     var out = ['LYRIC GRID OF THE ORIGINAL (measured on the user\'s device from its lyric' + (g.timed ? ' and its line timings' : '') + '; numbers and sound classes only, none of its words)',
       'Each line reads: syllables | rhyme letter inside the part, or - | the sound the line ends on' + (g.timed ? ' | the seconds it takes' : '') + ' | marks. HOLD means few syllables stretched over a long time: long notes. TITLE means the line carries the title. =2.1 means the same words as part 2, line 1.',
       (g.dur ? 'Length ' + clock(g.dur) + '. ' : '') + g.secs.length + ' sung parts, ' + g.n + ' lines.' + (g.intro > 8 ? ' The first sung line comes at ' + clock(g.intro) + ', after an instrumental intro.' : '')];
     g.secs.forEach(function (s, i) {
-      var head = 'Part ' + (i + 1) + ', ' + s.name + (s.t >= 0 && g.timed ? ', from ' + clock(s.t) : '');
+      var head = 'Part ' + (i + 1) + ', ' + s.name + (numbered ? ', lyric lines ' + (at + 1) + (s.lines.length > 1 ? '-' + (at + s.lines.length) : '') : '') + (s.t >= 0 && g.timed ? ', from ' + clock(s.t) : '');
+      at += s.lines.length;
       if (s.same >= 0) out.push(head + ': the same grid and the same words as part ' + (s.same + 1) + '.');
       else {
         var syl = 0, sec = 0;
@@ -1962,11 +2027,12 @@ var ES = (function () {
       if (!r || r.instrumental || typeof r.plainLyrics !== 'string' || typeof r.trackName !== 'string') return;
       var g = sameTitle(title, r.trackName), lines = r.plainLyrics.split(/\r?\n/).filter(function (l) { return l.trim(); }).length, d = +r.duration || 0;
       if (!g || lines < 4 || !sameArtist(artist, r.artistName)) return;
-      c.push({r: r, i: i, len: r.plainLyrics.trim().length, score: (g > 1 ? 4 : 0) + (seconds && d && Math.abs(d - seconds) <= 3 ? 3 : seconds && d && Math.abs(d - seconds) <= 9 ? 1 : 0) + (typeof r.syncedLyrics === 'string' && r.syncedLyrics ? 1 : 0)});
+      c.push({r: r, i: i, len: r.plainLyrics.replace(/\s+/g, '').length, st: Math.min(lines / 2, r.plainLyrics.trim().split(/\n[ \t]*\n/).length), score: (g > 1 ? 4 : 0) + (seconds && d && Math.abs(d - seconds) <= 3 ? 3 : seconds && d && Math.abs(d - seconds) <= 9 ? 1 : 0) + (typeof r.syncedLyrics === 'string' && r.syncedLyrics ? 1 : 0)});
     });
     if (!c.length) return null;
     var common = most(c.map(function (x) { return String(x.len); }));
-    c.sort(function (a, b) { return (b.score - a.score) || ((String(b.len) === common) - (String(a.len) === common)) || (a.i - b.i); });
+    // among equals: the text most records agree on, then the page that marks its parts most clearly
+    c.sort(function (a, b) { return (b.score - a.score) || ((String(b.len) === common) - (String(a.len) === common)) || (b.st - a.st) || (a.i - b.i); });
     var r = c[0].r;
     return {id: /^\d{1,12}$/.test(String(r.id)) ? +r.id : 0, title: oneLine(r.trackName, 160), artist: oneLine(r.artistName, 160), album: oneLine(r.albumName, 160), duration: Math.round(+r.duration || 0), plain: String(r.plainLyrics).slice(0, 12000), synced: typeof r.syncedLyrics === 'string' ? r.syncedLyrics.slice(0, 20000) : ''};
   }
@@ -2077,7 +2143,7 @@ var ES = (function () {
     return lines.map(function (l) { return {t: Math.max(0, Math.round(l.t * 100) / 100), text: l.text.replace(/\s+/g, ' ').trim()}; }).filter(function (l) { return l.text; }).slice(0, 400);
   }
 
-  return {enSyl: enSyl, genSyl: genSyl, detectMode: detectMode, countLine: countLine, parseSections: parseSections, kindOf: kindOf, meterIssues: meterIssues, meterMapFrom: meterMapFrom, parseMeter: parseMeter, meterLock: meterLock, AXES: AXES, radarPhrases: radarPhrases, PLANKEYS: PLANKEYS, pickRecording: pickRecording, pickStoreTrack: pickStoreTrack, pickAudio: pickAudio, pickWiki: pickWiki, mbQueries: mbQueries, searchTerms: searchTerms, sameTitle: sameTitle, sameArtist: sameArtist, coverText: coverText, findCode: findCode, readFind: readFind, relativeKey: relativeKey, buildResearchPrompt: buildResearchPrompt, parseResearch: parseResearch, factLines: factLines, buildClonePrompt: buildClonePrompt, buildForensicPrompt: buildForensicPrompt, buildBriefPrompt: buildBriefPrompt, scrubSheet: scrubSheet, applyForensic: applyForensic, sheetBlock: sheetBlock, cleanGrid: cleanGrid, VOICEKEYS: VOICEKEYS, BANDKEYS: BANDKEYS, SOUNDKEYS: SOUNDKEYS, WORDKEYS: WORDKEYS, PROSKEYS: PROSKEYS, buildRevisePrompt: buildRevisePrompt, buildEditPrompt: buildEditPrompt, editOk: editOk, parsePack: parsePack, applyPack: applyPack, exportText: exportText, norm: norm, guard: guard, craft: craft, craftFindings: craftFindings, b64u: b64u, unb64u: unb64u, https: https, cleanSong: cleanSong, songCode: songCode, readSongCode: readSongCode, parsePackText: parsePackText, listenCode: listenCode, readListen: readListen, estimateDuration: estimateDuration, pickTakes: pickTakes, SUNO_FAILED: SUNO_FAILED, explainSuno: explainSuno, syncLines: syncLines, enSound: enSound, genSound: genSound, soundOf: soundOf, parseLrc: parseLrc, forensics: forensics, gridText: gridText, gridMeter: gridMeter, gridForm: gridForm, gridMatch: gridMatch, gridFindings: gridFindings, copyKeys: copyKeys, copyCheck: copyCheck, pickLyrics: pickLyrics, SHEETKEYS: SHEETKEYS, styleJson: styleJson, sunoStyle: sunoStyle, profileMatch: profileMatch, exportJson: exportJson, gridRhyme: gridRhyme};
+  return {enSyl: enSyl, genSyl: genSyl, detectMode: detectMode, countLine: countLine, parseSections: parseSections, kindOf: kindOf, meterIssues: meterIssues, meterMapFrom: meterMapFrom, parseMeter: parseMeter, meterLock: meterLock, AXES: AXES, radarPhrases: radarPhrases, PLANKEYS: PLANKEYS, pickRecording: pickRecording, pickStoreTrack: pickStoreTrack, pickAudio: pickAudio, pickWiki: pickWiki, mbQueries: mbQueries, searchTerms: searchTerms, sameTitle: sameTitle, sameArtist: sameArtist, coverText: coverText, findCode: findCode, readFind: readFind, relativeKey: relativeKey, buildResearchPrompt: buildResearchPrompt, parseResearch: parseResearch, factLines: factLines, buildClonePrompt: buildClonePrompt, buildForensicPrompt: buildForensicPrompt, buildBriefPrompt: buildBriefPrompt, scrubSheet: scrubSheet, parseCuts: parseCuts, numberedLyric: numberedLyric, gridDna: gridDna, applyForensic: applyForensic, sheetBlock: sheetBlock, cleanGrid: cleanGrid, VOICEKEYS: VOICEKEYS, BANDKEYS: BANDKEYS, SOUNDKEYS: SOUNDKEYS, WORDKEYS: WORDKEYS, PROSKEYS: PROSKEYS, buildRevisePrompt: buildRevisePrompt, buildEditPrompt: buildEditPrompt, editOk: editOk, parsePack: parsePack, applyPack: applyPack, exportText: exportText, norm: norm, guard: guard, craft: craft, craftFindings: craftFindings, b64u: b64u, unb64u: unb64u, https: https, cleanSong: cleanSong, songCode: songCode, readSongCode: readSongCode, parsePackText: parsePackText, listenCode: listenCode, readListen: readListen, estimateDuration: estimateDuration, pickTakes: pickTakes, SUNO_FAILED: SUNO_FAILED, explainSuno: explainSuno, syncLines: syncLines, enSound: enSound, genSound: genSound, soundOf: soundOf, parseLrc: parseLrc, forensics: forensics, gridText: gridText, gridMeter: gridMeter, gridForm: gridForm, gridMatch: gridMatch, gridFindings: gridFindings, copyKeys: copyKeys, copyCheck: copyCheck, pickLyrics: pickLyrics, SHEETKEYS: SHEETKEYS, styleJson: styleJson, sunoStyle: sunoStyle, profileMatch: profileMatch, exportJson: exportJson, gridRhyme: gridRhyme};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ES;
 </script>
@@ -3797,13 +3863,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
         show(); tick = setInterval(show, 1000);
       }
       function raw(res) { state.lastRaw = {model: res.model || '', stop: res.stop || '', text: String(res.text || '').slice(0, 20000)}; }
+      var lyricText = '', lyricSync = '', lyricSec = 0;
+      function recut(cuts) {
+        if (!cuts || !lyricText || !song.grid) return false;
+        var g2 = ES.forensics(lyricText, lyricSync, {title: inp.title, duration: lyricSec, cuts: cuts});
+        if (!g2 || g2.n !== song.grid.n) return false;
+        song.grid = g2;
+        return true;
+      }
       // Step 2. The forensic read: one call that sees the research and the lyric and describes the original. It writes no song.
       function readOriginal(effort, second) {
         var sig = [songKey(inp.title, inp.artist), state.settings.tier, inp.lyric.length, inp.notes, (inp.research || []).length, inp.generic ? 1 : 0].join('|');
         if (readKept && readKept.sig === sig && Date.now() - readKept.at < 30 * 60000) {
           note('Using the read of the original from a moment ago…');
           Object.assign(song, clone(readKept.data));
-          if (song.grid && readKept.names && readKept.names.length === song.grid.secs.length) song.grid.secs.forEach(function (x, i) { x.name = readKept.names[i][0]; x.k = readKept.names[i][1]; });
+          recut(readKept.cuts);
+          if (!readKept.cuts && song.grid && readKept.names && readKept.names.length === song.grid.secs.length) song.grid.secs.forEach(function (x, i) { x.name = readKept.names[i][0]; x.k = readKept.names[i][1]; });
+          ES.gridDna(song);
           return Promise.resolve({});
         }
         function again() {
@@ -3814,11 +3890,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
         state.live = true; liveRead = true;
         return ask(ES.buildForensicPrompt({title: inp.title, artist: inp.artist, research: inp.research, researched: inp.researched, cover: inp.cover, notes: inp.notes, grid: song.grid, lyric: inp.lyric, generic: inp.generic}), {signal: signal, onText: live, onPhase: phase, onUsage: bill, effort: effort}).then(function (res) {
           stopLive(); liveRead = false;
-          ES.applyForensic(song, ES.parsePack(res.text));
+          var pack = ES.parsePack(res.text), cuts = song.grid ? ES.parseCuts(pack.FORM, song.grid.n) : null;
+          ES.applyForensic(song, pack);
+          // the desk has read the song: cut the grid along the parts it names, and measure rhymes and repeats inside those
+          if (recut(cuts)) ES.gridDna(song); else cuts = null;
           var got = Object.keys(song.sound || {}).length + Object.keys(song.voice || {}).length + Object.keys(song.band || {}).length;
           if (song.match === 'low' && got < 4) return {unknown: true};
           if (got < 6) { if (res.truncated && !second) return again(); raw(res); throw {code: res.truncated ? 'no_room' : 'bad_pack'}; }
-          if (!res.truncated) readKept = {sig: sig, at: Date.now(), names: song.grid ? song.grid.secs.map(function (x) { return [x.name, x.k]; }) : null, data: clone({match: song.match, matchNote: song.matchNote, radar: song.radar, story: song.story, words: song.words, pros: song.pros, sound: song.sound, voice: song.voice, band: song.band, dna: song.dna})};
+          if (!res.truncated) readKept = {sig: sig, at: Date.now(), cuts: cuts, names: song.grid ? song.grid.secs.map(function (x) { return [x.name, x.k]; }) : null, data: clone({match: song.match, matchNote: song.matchNote, radar: song.radar, story: song.story, words: song.words, pros: song.pros, sound: song.sound, voice: song.voice, band: song.band, dna: song.dna})};
           return {};
         }, function (err) {
           stopLive(); liveRead = false;
@@ -3864,8 +3943,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
         }
         // Step 1. The lyric is measured here, on this device. What leaves with the song is the grid of numbers and the hashes for the copy check.
         var lyric = lyricFor(inp.title, inp.artist), sec = state.orig && state.orig.key === key ? state.orig.seconds : 0;
-        song.grid = lyric ? ES.forensics(lyric, state.opts.lyrFor === key ? state.opts.synced : '', {title: inp.title, duration: sec}) : null;
-        if (song.grid) { song.keys = ES.copyKeys(lyric); song.inputs.lyrics = state.opts.lyrFrom === 'you' ? 'you' : 'LRCLIB'; } else delete song.grid;
+        lyricText = lyric; lyricSync = state.opts.lyrFor === key ? state.opts.synced : ''; lyricSec = sec;
+        song.grid = lyric ? ES.forensics(lyric, lyricSync, {title: inp.title, duration: sec}) : null;
+        if (song.grid) { song.keys = ES.copyKeys(lyric); song.inputs.lyrics = state.opts.lyrFrom === 'you' ? 'you' : 'LRCLIB'; } else { delete song.grid; lyricText = ''; }
         inp.lyric = song.grid ? lyric : '';
         setSteps('dna'); paintBuilding();
         note(song.grid ? 'Measured ' + plural(song.grid.n, 'line', 'lines') + ' of the original. Reading how it sounds…' : 'Reading how the original sounds…');
