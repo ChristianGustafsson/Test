@@ -13,23 +13,40 @@ It then opens full screen with its own icon.
 
 ## What is in it
 
-- Create: the clone engine, with a song plan, a craft check and an editor pass.
-- Song: lyrics on the syllable grid, sound, checks, rendering with the Suno API, takes.
+- Create: name a song and the app looks it up and finds its lyrics by itself. Then the clone engine: a forensic read of the original, a song plan, the writer, a craft check and an editor pass.
+- Song: match meters for syllables, phonetics, vocal and instruments, lyrics on the grid of the original, the prompt for Suno as detailed JSON or as a standard paragraph, checks, rendering with the Suno API, takes.
 - Library, playlists, a player with drive mode and follow-along lyrics.
 - Sharing through the phone's share menu, WhatsApp, Facebook, Messenger, Telegram, X, SMS and mail.
 
 ## Research before writing
 
-Before a word is written, the app looks the original up: MusicBrainz and Apple Music for the recording (title, artist, year, album, length, genre), AcousticBrainz for tempo and key measured from its audio, and Wikipedia for what the song is. These lookups are free and need no key. With an Anthropic key saved, the engine can also search the web for instruments, form and theme. What was found, and where, is shown on the song.
+Before a word is written, the app looks the original up: MusicBrainz and Apple Music for the recording (title, artist, year, album, length, genre), AcousticBrainz for tempo and key measured from its audio, Wikipedia for what the song is, and LRCLIB for its lyrics. These lookups are free and need no key. With an Anthropic key saved, the engine can also search the web for instruments, form and theme. What was found, and where, is shown on the song.
 
 If the recording cannot be identified, the engine stops and asks, instead of writing a song from guesswork.
 
+## The lyric of the original
+
+The lyrics window on Create is filled in from LRCLIB, an open lyrics database, and can be corrected or pasted by hand. The app measures the lyric on the device: syllables per line, rhymes, the sound each line ends on, repeated lines and parts and, where the database has line timings, how long each line takes, where the long notes are, how dense the singing is, the intro and the instrumental breaks.
+
+- One call, the forensic read, sees the lyric and the research and describes the original: theme, way with words, prosody, sound, and a detailed profile of the voice and of the band.
+- The writer gets that description and the grid in numbers. It never gets the words of the original.
+- Every new lyric is checked on the device against hashes of the original's word runs, and a copied line is flagged.
+- The words of the original are not saved with the song, not put in share links and not sent to Suno.
+
+Lyrics are protected by copyright. LRCLIB supplies them as an open database and leaves the rights for using them with you. Have that checked before running this as a paid service.
+
+## Match and the prompt for Suno
+
+Each song shows four figures. Syllables and Phonetics are measured against the grid of the original. Vocal and Instruments show how much of the profile of the original the prompt carries. They steer Suno toward the phrasing of the original. They cannot promise a melody, and how close a render lands is for your ears.
+
+The sound goes to Suno as a detailed JSON object in the style box (genre, tempo, key, instruments, vocals, dynamics, melody, mix), built from the sound sheet of the song. The switch under Sound sends the standard paragraph instead.
+
 ## What a song costs with your own key
 
-Claude's current models think before they write, and that thinking is billed as output. The app leaves room for it, keeps it in proportion with the effort setting, and shows on each song what the build cost at Anthropic's list prices. The lighter engines cost a fraction of the strongest one.
+A build makes two calls, a forensic read and the writer, and a third for the editor pass. Claude's current models think before they write, and that thinking is billed as output. The app leaves room for it, keeps it in proportion with the effort setting, and shows on each song what the build cost at Anthropic's list prices. The lighter engines cost a fraction of the strongest one.
 
 ## Keys and data
 
-There is no server. Your Suno API key and your Anthropic API key are typed on your own device, stay in that browser, and are sent only to api.sunoapi.org and api.anthropic.com. The lookups send the title and artist you typed to musicbrainz.org, itunes.apple.com, acousticbrainz.org and wikipedia.org, and nothing else. Songs, playlists and your profile are saved on the device. Use Backup under You to move them.
+There is no server. Your Suno API key and your Anthropic API key are typed on your own device, stay in that browser, and are sent only to api.sunoapi.org and api.anthropic.com. The lookups send the title and artist you typed to musicbrainz.org, itunes.apple.com, acousticbrainz.org, wikipedia.org and lrclib.net, and nothing else. The lyric of the original goes to the writing engine once, for the forensic read. Songs, playlists and your profile are saved on the device. Use Backup under You to move them.
 
 This page is one self-contained `index.html` plus the web app manifest, a service worker and icons.
