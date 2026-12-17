@@ -1760,7 +1760,8 @@ var ES = (function () {
     var chorus = -1, best = 0;
     groups.forEach(function (grp, gi) { var sc = grp.length >= 2 ? grp.length * 3 + hits(grp) : 0; if (sc > best) { best = sc; chorus = gi; } });
     if (chorus < 0 && titleKey && parts.length > 2) groups.forEach(function (grp, gi) { var sc = hits(grp); if (sc > best) { best = sc; chorus = gi; } });
-    var chorusAt = chorus >= 0 ? groups[chorus] : [], verses = 0, seenChorus = 0, bridged = false, verseShape = null;
+    var chorusAt = chorus >= 0 ? groups[chorus] : [], verses = 0, seenChorus = 0, bridged = false, verseShape = null, chorusSet = null;
+    if (chorus >= 0) { chorusSet = {}; parts[chorusAt[0]].keys.forEach(function (k) { if (k) chorusSet[k] = 1; }); }
     parts.forEach(function (p, i) {
       if (p.name) { p.k = kindOf(p.name); if (p.k === 'other') p.k = /^intro/i.test(p.name) ? 'intro' : /^outro/i.test(p.name) ? 'outro' : 'other'; return; }
       var grp = groups[p.g];
@@ -1771,6 +1772,7 @@ var ES = (function () {
         return;
       }
       var later = chorusAt.some(function (x) { return x > i; }), shape = p.lines ? p.lines.map(function (l) { return l.n; }) : null;
+      if (chorusSet && p.lines && p.lines.filter(function (l) { return l.rep; }).length >= p.lines.length * 0.6 && p.keys.some(function (k) { return k && chorusSet[k]; })) { p.k = 'chorus'; seenChorus++; return; }
       // a part built like the verses is another verse; a bridge is built differently
       var likeVerse = !!(shape && verseShape && shape.length === verseShape.length && shape.reduce(function (d, n, x) { return d + Math.abs(n - verseShape[x]); }, 0) <= shape.length * 1.5);
       if (!bridged && seenChorus >= 2 && later && verses >= 2 && !likeVerse) { p.k = 'bridge'; bridged = true; return; }
@@ -1815,12 +1817,16 @@ var ES = (function () {
     parts.forEach(function (p) {
       if ((p.name && p.lines.length <= 24) || p.lines.length < 4) { out.push(p); return; }
       var n = p.lines.length, R = p.lines.map(function (l) { return !!l.rep; }), cut = {}, i = 0, j;
+      // one new line between refrain lines belongs to the refrain: a chorus that changes a line as it comes round
+      for (j = 1; j < n - 1; j++) if (!R[j] && R[j - 1] && R[j + 1]) R[j] = true;
       // where a run of two or more refrain lines (lines that come again later or came before, at least four lines away) begins or ends
       while (i < n) { j = i; while (j < n && R[j] === R[i]) j++; if (R[i] && j - i >= 2) { if (i >= 2) cut[i] = 1; if (n - j >= 2) cut[j] = 1; } i = j; }
       // and where the singing stops for a long time
       p.lines.forEach(function (l, x) { if (x >= 1 && n - 1 - x >= 2 && (l.span > cap || l.rest > 6)) cut[x + 1] = 1; });
       var at = Object.keys(cut).map(Number).sort(function (a, b) { return a - b; }), from = 0;
-      at.concat([n]).forEach(function (to) { if (to > from) out.push({name: '', keys: p.keys.slice(from, to), lines: p.lines.slice(from, to)}); from = to; });
+      // no part of a single line: a cut that would leave one is dropped
+      at = at.filter(function (x, ix) { return x - (ix ? at[ix - 1] : 0) >= 2 && n - x >= 2; });
+      at.concat([n]).forEach(function (to) { if (to > from) out.push({name: p.name && !from ? p.name : '', keys: p.keys.slice(from, to), lines: p.lines.slice(from, to)}); from = to; });
     });
     // whatever is still longer than a part can be goes into even pieces
     var even = [];
