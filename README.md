@@ -14,7 +14,7 @@ It then opens full screen with its own icon.
 ## What is in it
 
 - Create: name a song and the app looks it up and finds its lyrics by itself. Then the clone engine: a forensic read of the original, a song plan, the writer, a craft check and an editor pass.
-- Song: match meters for syllables, phonetics, vocal and instruments, lyrics on the grid of the original, the prompt for Suno as detailed JSON or as a standard paragraph, checks, rendering with the Suno API, takes.
+- Song: match meters for syllables, phonetics, vocal and instruments, lyrics on the grid of the original, the style paragraph for Suno with the voice described in detail, checks, rendering with the Suno API, takes.
 - Library, playlists, a player with drive mode and follow-along lyrics.
 - Sharing through the phone's share menu, WhatsApp, Facebook, Messenger, Telegram, X, SMS and mail.
 
@@ -35,11 +35,11 @@ The lyrics window on Create is filled in from LRCLIB, an open lyrics database, a
 
 Lyrics are protected by copyright. LRCLIB supplies them as an open database and leaves the rights for using them with you. Have that checked before running this as a paid service.
 
-## Match and the prompt for Suno
+## Match
 
-Each song shows four figures. Syllables and Phonetics are measured against the grid of the original. Vocal and Instruments show how much of the profile of the original the prompt carries. They steer Suno toward the phrasing of the original. They cannot promise a melody, and how close a render lands is for your ears.
+Each song shows four figures. Syllables and Phonetics are measured against the grid of the original. Vocal and Instruments show how much of the profile of the original the Style of Music paragraph carries, and one tap rewrites the paragraph to carry what is missing. They steer Suno toward the phrasing of the original. They cannot promise a melody, and how close a render lands is for your ears.
 
-The sound goes to Suno as a detailed JSON object in the style box (genre, tempo, key, instruments, vocals, dynamics, melody, mix), built from the sound sheet of the song. The switch under Sound sends the standard paragraph instead.
+Suno gets the title, the Style of Music paragraph, the exclude list and the new lyrics, exactly as the Sound and Lyrics tabs show them.
 
 ## What a song costs with your own key
 
