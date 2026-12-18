@@ -1834,8 +1834,12 @@ var ES = (function () {
       p.g = g;
     });
     function hits(grp) { return grp.reduce(function (n, i) { return n + parts[i].keys.filter(function (k) { return titleKey && has(k, titleKey); }).length; }, 0); }
+    // a line, or a backing answer, that comes three times or more is the hook, and the part that holds it is the chorus
+    var top = 0;
+    parts.forEach(function (p) { (p.lines || []).forEach(function (l) { top = Math.max(top, l.cnt || 0, l.bcnt || 0); }); });
+    function hooks(p) { return top >= 3 && p.lines ? p.lines.filter(function (l) { return (l.cnt || 0) >= 3 || (l.bcnt || 0) >= 3; }).length : 0; }
     var chorus = -1, best = 0;
-    groups.forEach(function (grp, gi) { var sc = grp.length >= 2 ? grp.length * 3 + hits(grp) : 0; if (sc > best) { best = sc; chorus = gi; } });
+    groups.forEach(function (grp, gi) { var sc = grp.length >= 2 ? grp.length * 3 + hits(grp) + hooks(parts[grp[0]]) : 0; if (sc > best) { best = sc; chorus = gi; } });
     if (chorus < 0 && titleKey && parts.length > 2) groups.forEach(function (grp, gi) { var sc = hits(grp); if (sc > best) { best = sc; chorus = gi; } });
     var chorusAt = chorus >= 0 ? groups[chorus] : [], verses = 0, seenChorus = 0, bridged = false, verseShape = null, chorusSet = null;
     if (chorus >= 0) { chorusSet = {}; parts[chorusAt[0]].keys.forEach(function (k) { if (k) chorusSet[k] = 1; }); }
@@ -1845,11 +1849,18 @@ var ES = (function () {
       if (p.g === chorus) { p.k = 'chorus'; seenChorus++; return; }
       if (grp.length >= 2) {
         var before = grp.filter(function (x) { return chorusAt.indexOf(x + 1) >= 0; }).length, after = grp.filter(function (x) { return chorusAt.indexOf(x - 1) >= 0; }).length;
+        // a pre-chorus has a verse in front of it; a part that opens the song, or follows a chorus, and comes again is a verse sung twice
+        var led = grp.every(function (x) { return x > 0 && parts[x - 1].g !== chorus && parts[x - 1].g !== p.g; });
+        if (before * 2 >= grp.length && !led && !hooks(p)) { p.k = 'verse'; verses++; if (!verseShape && p.lines) verseShape = p.lines.map(function (l) { return l.n; }); return; }
         p.k = before * 2 >= grp.length ? 'pre' : after * 2 >= grp.length ? 'post' : 'chorus';
         return;
       }
       var later = chorusAt.some(function (x) { return x > i; }), shape = p.lines ? p.lines.map(function (l) { return l.n; }) : null;
       if (chorusSet && p.lines && p.lines.filter(function (l) { return l.rep; }).length >= p.lines.length * 0.6 && p.keys.some(function (k) { return k && chorusSet[k]; })) { p.k = 'chorus'; seenChorus++; return; }
+      // the last part, after a chorus, made mostly of new lead words: the outro, even where it keeps the hook's answer going
+      if (i === parts.length - 1 && i > 0 && seenChorus >= 2 && parts[i - 1].k === 'chorus' && p.lines && p.lines.filter(function (l) { return (l.cnt || 0) <= 1 && l.n; }).length * 2 >= p.lines.length) { p.k = 'outro'; return; }
+      // a part that is half hook or more is the chorus coming round in another shape
+      if (chorus >= 0 && p.lines && hooks(p) >= 2 && hooks(p) * 2 >= p.lines.length) { p.k = 'chorus'; seenChorus++; return; }
       // a part built like the verses is another verse; a bridge is built differently
       var likeVerse = !!(shape && verseShape && shape.length === verseShape.length && shape.reduce(function (d, n, x) { return d + Math.abs(n - verseShape[x]); }, 0) <= shape.length * 1.5);
       if (!bridged && seenChorus >= 2 && later && verses >= 2 && !likeVerse) { p.k = 'bridge'; bridged = true; return; }
@@ -1909,15 +1920,24 @@ var ES = (function () {
       var prev = parts[i - 1], l = p.lines[0];
       if (prev && !p.name && l && p.lines.length >= 3 && prev.lines.length < 24 && (l.span > cap || l.rest > 12)) { prev.lines.push(p.lines.shift()); prev.keys.push(p.keys.shift()); }
     });
+    // The hook: a line, or a backing answer, that comes three times or more. A song that sings a whole verse twice
+    // has "repeated" lines in its verses too, and the hook is what tells the refrain from such a verse.
+    var top = 0;
+    parts.forEach(function (p) { p.lines.forEach(function (l) { top = Math.max(top, l.cnt || 0, l.bcnt || 0); }); });
     parts.forEach(function (p) {
       if ((p.name && p.lines.length <= 24) || p.lines.length < 4) { out.push(p); return; }
-      var n = p.lines.length, R = p.lines.map(function (l) { return !!l.rep; }), cut = {}, i = 0, j;
+      var n = p.lines.length, R = p.lines.map(function (l) { return !!l.rep; }), H = p.lines.map(function (l) { return top >= 3 && ((l.cnt || 0) >= 3 || (l.bcnt || 0) >= 3); }), cut = {}, i = 0, j;
+      // a line that comes again and stands right behind the hook is part of the refrain; so is a new line that carries the hook's answer
+      for (j = 1; j < n; j++) if (!H[j] && H[j - 1] && R[j] && (p.lines[j].cnt || 0) >= 2) H[j] = true;
+      for (j = 0; j < n; j++) if (H[j]) R[j] = true;
       // one new line between refrain lines belongs to the refrain: a chorus that changes a line as it comes round
       for (j = 1; j < n - 1; j++) if (!R[j] && R[j - 1] && R[j + 1]) R[j] = true;
       // where a run of two or more refrain lines (lines that come again later or came before, at least four lines away) begins or ends
       while (i < n) { j = i; while (j < n && R[j] === R[i]) j++; if (R[i] && j - i >= 2) { if (i >= 2) cut[i] = 1; if (n - j >= 2) cut[j] = 1; } i = j; }
-      // and where the singing stops for a long time
-      p.lines.forEach(function (l, x) { if (x >= 1 && n - 1 - x >= 2 && (l.span > cap || l.rest > 6)) cut[x + 1] = 1; });
+      // inside a run of lines that come again: where a verse that is sung twice meets the hook
+      for (j = 2; j < n - 1; j++) if (H[j] && !H[j - 1] && p.lines[j - 1].rep && R[j - 2] && !H[j - 2]) cut[j] = 1;
+      // and where the singing stops for a long time, unless one last line of the refrain follows the pause
+      p.lines.forEach(function (l, x) { if (x >= 1 && n - 1 - x >= 2 && (l.span > cap || l.rest > 6) && !(H[x + 1] && !R[x + 2] && H[x])) cut[x + 1] = 1; });
       var at = Object.keys(cut).map(Number).sort(function (a, b) { return a - b; }), from = 0;
       // no part of a single line: a cut that would leave one is dropped
       at = at.filter(function (x, ix) { return x - (ix ? at[ix - 1] : 0) >= 2 && n - x >= 2; });
@@ -1937,7 +1957,8 @@ var ES = (function () {
     var st = stanzasOf(plain), lrc = parseLrc(synced), text = st.map(function (s) { return s.lines.join('\n'); }).join('\n');
     if (!st.length) return null;
     var flat = [], where = {}, cuts = Array.isArray(o.cuts) ? o.cuts : null, fi = 0;
-    st.forEach(function (s) { s.lines.forEach(function (l) { var k = leadKey(l); if (k) (where[k] = where[k] || []).push(flat.length); flat.push(l); }); });
+    var backs = {};
+    st.forEach(function (s) { s.lines.forEach(function (l) { var k = leadKey(l), bk = normU(backText(l)); if (k) (where[k] = where[k] || []).push(flat.length); if (bk) backs[bk] = (backs[bk] || 0) + 1; flat.push(l); }); });
     function comesAgain(k, at) { return !!(k && keyWords(k) > 1 && where[k] && where[k].some(function (x) { return Math.abs(x - at) >= 4; })); }
     // the forensic desk has read the song and says where its parts begin and end
     if (cuts && cuts.length && cuts[cuts.length - 1].to === flat.length) st = cuts.map(function (c) { return {name: c.name, lines: flat.slice(c.from - 1, c.to)}; }); else cuts = null;
@@ -1954,7 +1975,7 @@ var ES = (function () {
         }
         if (k) seen[k] = (seen[k] || 0) + 1;
         total++;
-        return {n: countLine(ln, mode), b: bk ? countLine(bk, mode) : 0, end: snd.end, key: snd.key, k: k, t: t, span: t != null && next != null ? next - t : 0, rest: rest, title: titleKey && has(lead, titleKey) ? 1 : 0, rep: comesAgain(k, fi++)};
+        return {n: countLine(ln, mode), b: bk ? countLine(bk, mode) : 0, cnt: k && where[k] ? where[k].length : 0, bcnt: bk ? backs[normU(bk)] || 0 : 0, end: snd.end, key: snd.key, k: k, t: t, span: t != null && next != null ? next - t : 0, rest: rest, title: titleKey && has(lead, titleKey) ? 1 : 0, rep: comesAgain(k, fi++)};
       });
       return {name: s.name, keys: keys, lines: lines};
     });
