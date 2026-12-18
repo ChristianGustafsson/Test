@@ -43,6 +43,12 @@ Suno gets the title, the Style of Music paragraph, the exclude list and the new 
 
 What a text prompt can carry over is the kind of record: genre, tempo feel, key and mode, the chord loop, the instruments and how they are played, the kind of voice, the form and the phrasing. It does not carry the tune, the instrumental hook or the singer. A render is a new song of the same kind, never a copy of the recording.
 
+## Guide track
+
+Optional, on the render card. The app makes a backing sketch on the device from numbers only: tempo, time signature, home key and mode, the chord loop by function, and the length of every part as measured from the line timings. Drums, bass and chords are synthesised. The sketch holds no sound of the original recording and no note of its melody, its riffs or its bass line.
+
+The sketch is uploaded to the file store of your Suno API account, where files are kept for three days, and the song is rendered with Suno's cover function on top of it. Tempo, key, chords and form then follow the original, and the tune is new. You can listen to the sketch first, correct tempo, key and chords, and set how closely Suno follows it.
+
 ## What a song costs with your own key
 
 A build makes two calls, a forensic read and the writer, and a third for the editor pass. Claude's current models think before they write, and that thinking is billed as output. The app leaves room for it, keeps it in proportion with the effort setting, and shows on each song what the build cost at Anthropic's list prices. The lighter engines cost a fraction of the strongest one.

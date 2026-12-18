@@ -6,7 +6,7 @@
 <title>Epic Sounds</title>
 <meta name="description" content="Type a song you love and get a new one in its sound. Write, render, play and share.">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.sunoapi.org https://api.anthropic.com https://musicbrainz.org https://acousticbrainz.org https://itunes.apple.com https://*.wikipedia.org https://lrclib.net https://*.suno.ai https://*.suno.com https://*.sunoapi.org https://*.aiquickdraw.com https://*.erweima.ai https://*.api.box; img-src 'self' https: data: blob:; media-src https: blob: data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.sunoapi.org https://sunoapiorg.redpandaai.co https://api.anthropic.com https://musicbrainz.org https://acousticbrainz.org https://itunes.apple.com https://*.wikipedia.org https://lrclib.net https://*.suno.ai https://*.suno.com https://*.sunoapi.org https://*.aiquickdraw.com https://*.erweima.ai https://*.api.box; img-src 'self' https: data: blob:; media-src https: blob: data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0D0E12">
 <meta name="mobile-web-app-capable" content="yes">
@@ -737,7 +737,7 @@ var ES = (function () {
   // ---------- the forensic read: one call that describes the original, before a word is written ----------
   var VOICEKEYS = ['type', 'range', 'tone', 'delivery', 'phrasing', 'artifacts', 'accent', 'backing', 'parts'];
   var BANDKEYS = ['drums', 'bass', 'guitars', 'keys', 'other', 'signature', 'intro', 'breaks'];
-  var SOUNDKEYS = ['genre', 'tempo', 'key', 'harmony', 'time', 'groove', 'arc', 'mix'];
+  var SOUNDKEYS = ['genre', 'tempo', 'key', 'harmony', 'chords', 'time', 'groove', 'arc', 'mix'];
   var WORDKEYS = ['person', 'register', 'imagery', 'devices', 'hook'];
   var PROSKEYS = ['stress', 'holds', 'pace', 'melody'];
   var FORENSICFORMAT = [
@@ -766,6 +766,7 @@ var ES = (function () {
     'tempo: the felt tempo in BPM, the pulse a listener taps a foot to, and whether the song feels slow, mid or fast at that pulse',
     'key: the home key and its mode as the recording is heard: major, minor, Dorian, Mixolydian and so on',
     'harmony: how many chords the song circles and how they relate to the home chord, by function (for example: a three-chord loop, minor home chord, the major chord a step below it, the major chord a fourth above it), whether the chorus leaves the loop, and how often the chord changes',
+    'chords: the same loop as roman numerals from the home chord, one chord for each bar, flats written out, as verse: i | bVII | IV | IV ; chorus: same. Harmony only, never the tune',
     'time: the time signature',
     'groove: the rhythmic feel',
     'arc: the dynamic arc from part to part',
@@ -1395,6 +1396,8 @@ var ES = (function () {
     if (g) s.grid = g;
     if (o.keys && Array.isArray(o.keys.g)) s.keys = {g: o.keys.g.filter(function (x) { return typeof x === 'string' && /^[0-9a-z]{1,8}$/.test(x); }).slice(0, 1500), l: (Array.isArray(o.keys.l) ? o.keys.l : []).filter(function (x) { return typeof x === 'string' && /^[0-9a-z]{1,8}$/.test(x); }).slice(0, 300)};
     if (typeof o.createdAt === 'number' && isFinite(o.createdAt)) s.createdAt = o.createdAt;
+    var gd = cleanGuide(o.guide);
+    if (gd) s.guide = gd;
     return s;
   }
   function cleanGrid(g) {
@@ -1410,7 +1413,7 @@ var ES = (function () {
     if (g.first && typeof g.first === 'object') Object.keys(g.first).slice(0, 500).forEach(function (k) { var f = g.first[k]; if (/^\d{1,3}$/.test(k) && Array.isArray(f) && f[0] >= 0 && f[0] < secs.length && f[1] >= 0 && f[1] < 24) first[k] = [Math.round(f[0]), Math.round(f[1])]; });
     return {v: 1, mode: g.mode === 'en' ? 'en' : 'gen', n: secs.reduce(function (n, x) { return n + x.lines.length; }, 0), dur: int(g.dur, 7200), timed: g.timed ? 1 : 0, intro: g.intro >= 0 ? int(g.intro, 7200) : -1, outro: g.outro >= 0 ? int(g.outro, 7200) : -1, first: first, secs: secs};
   }
-  var CARRY = ['id', 'ref', 'inputs', 'match', 'matchNote', 'anchor', 'dna', 'radar', 'plan', 'notes', 'title', 'style', 'exclude', 'lyrics', 'tip', 'createdAt', 'voice', 'band', 'sound', 'words', 'pros', 'story', 'grid', 'keys'];
+  var CARRY = ['id', 'ref', 'inputs', 'match', 'matchNote', 'anchor', 'dna', 'radar', 'plan', 'notes', 'title', 'style', 'exclude', 'lyrics', 'tip', 'createdAt', 'voice', 'band', 'sound', 'words', 'pros', 'story', 'grid', 'keys', 'guide'];
   function songCode(song) {
     var o = {};
     CARRY.forEach(function (k) { if (song && song[k] != null) o[k] = song[k]; });
@@ -2254,7 +2257,192 @@ var ES = (function () {
     return lines.map(function (l) { return {t: Math.max(0, Math.round(l.t * 100) / 100), text: l.text.replace(/\s+/g, ' ').trim()}; }).filter(function (l) { return l.text; }).slice(0, 400);
   }
 
-  return {enSyl: enSyl, genSyl: genSyl, detectMode: detectMode, countLine: countLine, parseSections: parseSections, kindOf: kindOf, meterIssues: meterIssues, meterMapFrom: meterMapFrom, parseMeter: parseMeter, meterLock: meterLock, AXES: AXES, radarPhrases: radarPhrases, PLANKEYS: PLANKEYS, pickRecording: pickRecording, pickStoreTrack: pickStoreTrack, pickAudio: pickAudio, pickWiki: pickWiki, mbQueries: mbQueries, searchTerms: searchTerms, sameTitle: sameTitle, sameArtist: sameArtist, coverText: coverText, findCode: findCode, readFind: readFind, relativeKey: relativeKey, buildResearchPrompt: buildResearchPrompt, parseResearch: parseResearch, factLines: factLines, buildClonePrompt: buildClonePrompt, buildForensicPrompt: buildForensicPrompt, buildBriefPrompt: buildBriefPrompt, scrubSheet: scrubSheet, parseCuts: parseCuts, numberedLyric: numberedLyric, gridDna: gridDna, applyForensic: applyForensic, sheetBlock: sheetBlock, cleanGrid: cleanGrid, VOICEKEYS: VOICEKEYS, BANDKEYS: BANDKEYS, SOUNDKEYS: SOUNDKEYS, WORDKEYS: WORDKEYS, PROSKEYS: PROSKEYS, buildRevisePrompt: buildRevisePrompt, buildEditPrompt: buildEditPrompt, editOk: editOk, parsePack: parsePack, applyPack: applyPack, exportText: exportText, norm: norm, guard: guard, craft: craft, craftFindings: craftFindings, b64u: b64u, unb64u: unb64u, https: https, cleanSong: cleanSong, songCode: songCode, readSongCode: readSongCode, parsePackText: parsePackText, listenCode: listenCode, readListen: readListen, estimateDuration: estimateDuration, pickTakes: pickTakes, SUNO_FAILED: SUNO_FAILED, explainSuno: explainSuno, syncLines: syncLines, enSound: enSound, genSound: genSound, soundOf: soundOf, parseLrc: parseLrc, forensics: forensics, gridText: gridText, gridMeter: gridMeter, gridForm: gridForm, gridMatch: gridMatch, gridFindings: gridFindings, fitText: fitText, fitList: fitList, fitPack: fitPack, voiceGender: voiceGender, keyNeighbours: keyNeighbours, styleAim: styleAim, backText: backText, countBack: countBack, fullKey: fullKey, copyKeys: copyKeys, copyCheck: copyCheck, pickLyrics: pickLyrics, profileMatch: profileMatch, gridRhyme: gridRhyme};
+  // ---------- guide track ----------
+  // A backing sketch made from numbers alone: tempo, time signature, home key and mode, the chord loop by function,
+  // and the length of every part as measured from the line timings. Drums, bass and chords are synthesised here.
+  // It holds no sound of the original recording and no note of its tune, its riffs or its bass line.
+  var PCS = {c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11, h: 11};
+  function parseTempo(text, strict) {
+    var t = String(text || ''), m = t.match(/(\d{2,3})(?:\s*[-–]\s*\d{2,3})?\s*(?:bpm|beats)/i) || (strict ? null : t.match(/(?:^|[^\d\/])(\d{2,3})(?![\d\/])/)), n = m ? +m[1] : 0;
+    return n >= 40 && n <= 220 ? n : 0;
+  }
+  function parseKey(text) {
+    var t = String(text || ''), m = t.match(/(?:^|[^A-Za-z])([A-H])\s?(#|♯|b|♭|-sharp| sharp|-flat| flat)?[\s-]+([A-Za-z]+)/);
+    // the note is a capital letter, so that "a minor detail" is not a key; the word after it names the mode
+    if (!m || !/^(major|minor|maj|min|dorian|mixolydian|phrygian|lydian|aeolian|ionian)$/i.test(m[3])) return null;
+    var acc = m[2] ? (/#|♯|sharp/.test(m[2]) ? 1 : -1) : 0, pc = (PCS[m[1].toLowerCase()] + acc + 12) % 12, q = m[3].toLowerCase(), l = t.toLowerCase();
+    var mode = /mixolydian/.test(l) ? 'mixolydian' : /dorian/.test(l) ? 'dorian' : /phrygian/.test(l) ? 'phrygian' : /lydian/.test(l) ? 'lydian' : /^(minor|min|aeolian)$/.test(q) ? 'minor' : 'major';
+    return {pc: pc, mode: mode};
+  }
+  function keyName(k) { return k ? NOTES[k.pc] + ' ' + (k.mode === 'dorian' ? 'minor (Dorian)' : k.mode === 'phrygian' ? 'minor (Phrygian)' : k.mode) : ''; }
+  function parseTime(text) {
+    var m = String(text || '').match(/\b(12|9|6|4|3|2)\s*\/\s*(8|4)\b/), n = m ? +m[1] : 4, d = m ? +m[2] : 4, compound = d === 8 && n % 3 === 0;
+    return {n: n, d: d, pulses: compound ? n / 3 : n, sub: compound ? 3 : 2, name: n + '/' + d};
+  }
+  function parseFeel(text) {
+    var t = String(text || '').toLowerCase();
+    return {feel: /no drums|drumless|without drums|a cappella|no percussion/.test(t) ? 'none' : /four[- ]on[- ]the[- ]floor|\bdisco\b|\bhouse\b|techno/.test(t) ? 'four' : /half[- ]time/.test(t) ? 'half' : /swing|swung|shuffle|triplet/.test(t) ? 'swing' : 'straight', soft: /brush|soft|gentle|light|rim ?click|restrained|quiet|sparse/.test(t)};
+  }
+  var ROMAN = {i: 0, ii: 2, iii: 4, iv: 5, v: 7, vi: 9, vii: 11}, TRIAD = {maj: [0, 4, 7], min: [0, 3, 7], dim: [0, 3, 6], aug: [0, 4, 8], sus4: [0, 5, 7], sus2: [0, 2, 7], five: [0, 7, 12]};
+  var MODELOOP = {minor: 'i | bVI | bIII | bVII', dorian: 'i | bVII | IV | IV', major: 'I | V | vi | IV', mixolydian: 'I | bVII | IV | I', phrygian: 'i | bII | i | bVII', lydian: 'I | II | I | II'};
+  // "verse: i | bVII | IV | IV ; chorus: same": chords by function, one for each bar
+  function parseChords(text, mode) {
+    var out = {}, minorish = /^(minor|dorian|phrygian)$/.test(mode || '');
+    String(text || '').replace(/\binferred\b[:,]?/gi, ' ').split(/[;\n]+/).forEach(function (part) {
+      var m = part.match(/^\s*(verse|chorus|bridge|pre(?:-?chorus)?|refrain|loop|all)?\s*\d?\s*:?\s*(.*)$/i), label = m && m[1] ? m[1].toLowerCase() : 'verse', body = m ? m[2] : part;
+      if (/^pre/.test(label)) label = 'pre'; else if (/refrain/.test(label)) label = 'chorus'; else if (/loop|all/.test(label)) label = 'verse';
+      if (/^\s*(same|as (the )?verse|none|no change)\b/i.test(body)) { if (/same|as/i.test(body) && out.verse && label !== 'verse') out[label] = out.verse; return; }
+      var chords = [];
+      body.split(/[|,\s–—-]+/).forEach(function (tok) {
+        var c = tok.replace(/[().]/g, '').match(/^(b|#|♭|♯)?(VII|VI|IV|V|III|II|I|vii|vi|iv|v|iii|ii|i)(°|o|ø|dim|\+|aug|maj7|M7|m7|7|sus4|sus2|sus|5|6|add9|9)?$/);
+        if (!c || chords.length >= 16) return;
+        var low = c[2] === c[2].toLowerCase(), num = c[2].toLowerCase(), semi = ROMAN[num] + (c[1] ? (/#|♯/.test(c[1]) ? 1 : -1) : 0), suf = c[3] || '';
+        // in a minor key III, VI and VII written without a flat mean the chords on the lowered degrees; so does VII in Mixolydian
+        if (!c[1] && ((minorish && /^(iii|vi|vii)$/.test(num) && !/°|o|ø|dim/.test(suf)) || (mode === 'mixolydian' && num === 'vii'))) semi -= 1;
+        var q = /°|o|ø|dim/.test(suf) ? 'dim' : /\+|aug/.test(suf) ? 'aug' : suf === 'sus2' ? 'sus2' : /^sus/.test(suf) ? 'sus4' : suf === '5' ? 'five' : low ? 'min' : 'maj';
+        chords.push({s: (semi + 12) % 12, q: q, seven: suf === '7' || suf === 'm7' || suf === '9' ? 10 : /maj7|M7/.test(suf) ? 11 : 0, sym: (c[1] ? 'b#'.charAt(/#|♯/.test(c[1]) ? 1 : 0) : '') + c[2] + suf});
+      });
+      if (chords.length && !out[label]) out[label] = chords;
+    });
+    return out.verse || out.chorus ? out : null;
+  }
+  function chordText(loops) {
+    function one(l) { return l.map(function (c) { return c.sym; }).join(' | '); }
+    var ks = ['verse', 'pre', 'chorus', 'bridge'].filter(function (k) { return loops && loops[k]; });
+    // one loop for the whole song reads as one line
+    if (ks.length && ks.every(function (k) { return one(loops[k]) === one(loops[ks[0]]); })) return one(loops[ks[0]]);
+    return ks.map(function (k) { return k + ': ' + one(loops[k]); }).join(' ; ');
+  }
+  var GLEVEL = {intro: 0.55, verse: 0.7, pre: 0.8, chorus: 1, post: 0.95, bridge: 0.75, 'break': 0.85, outro: 0.55, other: 0.7};
+  // the parts of the song with their length in seconds: from the line timings when they exist, else from the amount of lyric
+  function guideSections(song, barSec) {
+    var g = song.grid, out = [];
+    if (g && g.timed && Array.isArray(g.secs) && g.secs.length && g.secs.every(function (x) { return x.t >= 0; })) {
+      if (g.intro > barSec * 0.75) out.push({kind: 'intro', name: 'Intro', sec: g.intro});
+      g.secs.forEach(function (p, i) {
+        var next = g.secs[i + 1], sung = p.lines.reduce(function (n, l) { return n + (l[5] || 0) / 10; }, 0), end = next ? next.t : g.dur && g.outro >= 0 && g.dur - g.outro > p.t ? g.dur - g.outro : p.t + sung;
+        var sec = Math.max(barSec, end - p.t), brk = p.brk >= barSec * 1.5 ? Math.min(p.brk, sec - barSec) : 0, kind = GLEVEL[p.k] ? p.k : 'other';
+        out.push({kind: kind, name: p.name, sec: sec - brk});
+        if (brk > 0) out.push({kind: 'break', name: 'Instrumental break', sec: brk});
+      });
+      if (g.outro > barSec * 0.75) out.push({kind: 'outro', name: 'Ending', sec: Math.min(g.outro, 40)});
+      return {list: out, from: 'timings'};
+    }
+    parseSectionsAll(song.lyrics).forEach(function (s) {
+      var t = s.tag.toLowerCase(), kind = /intro/.test(t) ? 'intro' : /outro|end/.test(t) ? 'outro' : /instrumental|solo|interlude|break/.test(t) ? 'break' : kindOf(s.tag), bars = s.lines ? Math.max(2, s.lines * 2) : kind === 'break' ? 8 : 4;
+      if (/^end$/.test(t) && !s.lines) return;
+      out.push({kind: GLEVEL[kind] ? kind : 'other', name: s.tag || 'Part', sec: bars * barSec});
+    });
+    if (!out.length) out.push({kind: 'verse', name: 'Verse', sec: 16 * barSec});
+    if (out[0].kind !== 'intro') out.unshift({kind: 'intro', name: 'Intro', sec: 4 * barSec});
+    return {list: out, from: 'lyrics'};
+  }
+  function parseSectionsAll(lyrics) {
+    var out = [], cur = null;
+    String(lyrics || '').split(/\r?\n/).forEach(function (raw) {
+      var line = raw.trim(), m = line.match(/^\[([^\]]+)\]$/);
+      if (!line) return;
+      if (m) { cur = {tag: m[1].trim(), lines: 0}; out.push(cur); return; }
+      if (!cur) { cur = {tag: 'Verse', lines: 0}; out.push(cur); }
+      cur.lines++;
+    });
+    return out;
+  }
+  function researchBpm(song) { var l = song.research && Array.isArray(song.research.lines) ? song.research.lines.join(' ') : ''; return parseTempo((l.match(/about \d{2,3} BPM/) || [''])[0], true); }
+  function guidePlan(song) {
+    var s = song || {}, g = s.guide || {}, snd = s.sound || {}, dna = s.dna || {}, from = {};
+    function pick(list) { for (var i = 0; i < list.length; i++) if (list[i][1]) { from[list.name] = list[i][0]; return list[i][1]; } from[list.name] = 'default'; return null; }
+    var tl = [['yours', +g.bpm >= 40 && +g.bpm <= 220 ? Math.round(+g.bpm) : 0], ['sheet', parseTempo(snd.tempo || dna.tempo)], ['style', parseTempo(s.style, true)], ['lookup', researchBpm(s)]]; tl.name = 'tempo';
+    var bpm = pick(tl) || 100;
+    var kl = [['yours', parseKey(g.key)], ['sheet', parseKey(snd.key || dna.key)], ['style', parseKey(s.style)]]; kl.name = 'key';
+    var key = pick(kl) || {pc: 9, mode: 'minor'};
+    var time = parseTime(g.time || snd.time), ft = parseFeel(g.feel || [snd.groove, (s.band || {}).drums, snd.tempo].join(' '));
+    if (g.feel && /^(straight|swing|half|four|none)$/.test(g.feel)) ft.feel = g.feel;
+    var cl = [['yours', parseChords(g.chords, key.mode)], ['sheet', parseChords(snd.chords, key.mode)]]; cl.name = 'chords';
+    var loops = pick(cl) || parseChords(MODELOOP[key.mode] || MODELOOP.minor, key.mode);
+    var beat = 60 / bpm, barSec = time.pulses * beat, sub = ft.feel === 'swing' ? 3 : time.sub, sec = guideSections(s, barSec), total = 0, bars = 0;
+    var sections = [];
+    sec.list.forEach(function (x) {
+      var n = Math.max(1, Math.round(x.sec / barSec));
+      if (total + n * barSec > 360) n = Math.floor((360 - total) / barSec);
+      if (n < 1) return;
+      var loop = (x.kind === 'chorus' || x.kind === 'post') && loops.chorus ? loops.chorus : x.kind === 'bridge' && loops.bridge ? loops.bridge : x.kind === 'pre' && loops.pre ? loops.pre : loops.verse || loops.chorus;
+      sections.push({kind: x.kind, name: x.name, bars: n, loop: loop, level: GLEVEL[x.kind] || 0.7});
+      total += n * barSec; bars += n;
+    });
+    from.form = sec.from;
+    return {v: 1, bpm: bpm, time: time, beat: beat, barSec: barSec, sub: sub, key: key, feel: ft.feel, soft: ft.soft, loops: loops, sections: sections, bars: bars, seconds: Math.round(total * 100) / 100, from: from};
+  }
+  function guideSummary(p) {
+    return {facts: p.bpm + ' BPM · ' + p.time.name + ' · ' + keyName(p.key) + ' · ' + clock(Math.round(p.seconds)), chords: chordText(p.loops), form: p.sections.map(function (s) { return s.name + ' ' + s.bars; }).join(' · '),
+      source: {tempo: p.from.tempo, key: p.from.key, chords: p.from.chords, form: p.from.form}};
+  }
+  // the sample rate that keeps the file small enough to upload from a phone as text (16-bit mono)
+  function guideRate(seconds) { return seconds * 11025 * 2 <= 6200000 ? 11025 : 8000; }
+  function guideRender(plan, rate) {
+    rate = rate || guideRate(plan.seconds);
+    var n = Math.ceil((plan.seconds + 0.6) * rate), out = new Float32Array(n), TAU = Math.PI * 2, seed = 20261218, beat = plan.beat, pulses = plan.time.pulses, sub = plan.sub, soft = plan.soft ? 0.6 : 1;
+    function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x40000000 - 1; }
+    function tone(t0, dur, midi, amp, attack, decay, h2, h3) {
+      var f = 440 * Math.pow(2, (midi - 69) / 12), i0 = Math.round(t0 * rate), len = Math.round(dur * rate), w = TAU * f / rate, a = Math.max(1, Math.round(attack * rate)), rel = Math.max(1, Math.round(0.03 * rate)), i, env, ph;
+      if (f * 3 > rate / 2) h3 = 0;
+      for (i = 0; i < len && i0 + i < n; i++) {
+        env = i < a ? i / a : 1; if (decay) env *= Math.exp(-decay * i / rate); if (len - i < rel) env *= (len - i) / rel;
+        ph = w * i;
+        out[i0 + i] += amp * env * (Math.sin(ph) + h2 * Math.sin(2 * ph) + (h3 ? h3 * Math.sin(3 * ph) : 0));
+      }
+    }
+    function kick(t0, amp) { var i0 = Math.round(t0 * rate), len = Math.round(0.3 * rate), ph = 0, i, t; for (i = 0; i < len && i0 + i < n; i++) { t = i / rate; ph += TAU * (45 + 95 * Math.exp(-t * 28)) / rate; out[i0 + i] += amp * Math.exp(-t * 8) * Math.sin(ph); } }
+    function snare(t0, amp) { var i0 = Math.round(t0 * rate), len = Math.round((plan.soft ? 0.24 : 0.17) * rate), prev = 0, i, t, x; for (i = 0; i < len && i0 + i < n; i++) { t = i / rate; x = rnd(); out[i0 + i] += amp * (Math.exp(-t * (plan.soft ? 13 : 24)) * 0.7 * (x - prev) + Math.exp(-t * 30) * 0.4 * Math.sin(TAU * 185 * t)); prev = x; } }
+    function hat(t0, amp) { var i0 = Math.round(t0 * rate), len = Math.round(0.05 * rate), p1 = 0, p2 = 0, i, x, y; for (i = 0; i < len && i0 + i < n; i++) { x = rnd(); y = x - p1; out[i0 + i] += amp * Math.exp(-i / rate * 90) * (y - p2); p1 = x; p2 = y; } }
+    var bar = 0;
+    plan.sections.forEach(function (sec) {
+      for (var b = 0; b < sec.bars; b++, bar++) {
+        var t = bar * plan.barSec, c = sec.loop[b % sec.loop.length], L = sec.level, rootPc = (plan.key.pc + c.s) % 12, root = 48 + rootPc, tones = TRIAD[c.q].map(function (x) { return root + x; }), bass = 24 + rootPc < 28 ? 36 + rootPc : 24 + rootPc, p;
+        if (c.seven) tones.push(root + c.seven);
+        // chords: a held pad, and a soft pluck on every pulse so the harmony moves with the beat
+        tones.forEach(function (m) { tone(t, plan.barSec + 0.02, m, 0.05 * L, 0.04, 0, 0.3, 0.1); });
+        for (p = 0; p < pulses; p++) {
+          tones.forEach(function (m) { tone(t + p * beat, Math.min(beat * 0.9, 0.5), m + 12, 0.045 * L * (p ? 0.75 : 1), 0.004, 6, 0.4, 0.2); });
+          if (L >= 0.7 && plan.feel !== 'half') tones.forEach(function (m) { tone(t + (p + (sub === 3 ? 2 / 3 : 0.5)) * beat, Math.min(beat * 0.4, 0.3), m + 12, 0.025 * L, 0.004, 9, 0.4, 0.2); });
+        }
+        // bass: the root of the chord only
+        var bp = plan.feel === 'four' ? [0, 1, 2, 3].slice(0, pulses) : plan.feel === 'half' || pulses < 4 ? [0] : [0, 2];
+        bp.forEach(function (x) { tone(t + x * beat, plan.feel === 'four' ? beat * 0.8 : Math.min(beat * (pulses < 4 ? pulses : 2) * 0.95, 2.2), bass, 0.2 * L, 0.008, 1.4, 0.4, 0.1); });
+        if (plan.feel === 'swing' && pulses >= 4) tone(t + (1 + 2 / 3) * beat, beat * 0.3, bass, 0.14 * L, 0.006, 3, 0.4, 0.1);
+        if (plan.feel === 'none') continue;
+        // drums: a plain pattern for the feel, nothing copied
+        var D = L * soft;
+        if (pulses === 4) {
+          if (plan.feel === 'four') { [0, 1, 2, 3].forEach(function (x) { kick(t + x * beat, 0.5 * D); hat(t + (x + 0.5) * beat, 0.16 * D); }); snare(t + beat, 0.3 * D); snare(t + 3 * beat, 0.3 * D); }
+          else if (plan.feel === 'half') { kick(t, 0.55 * D); kick(t + 2.5 * beat, 0.35 * D); snare(t + 2 * beat, 0.36 * D); for (p = 0; p < 8; p++) hat(t + p * beat / 2, (p % 2 ? 0.1 : 0.15) * D); }
+          else { kick(t, 0.55 * D); kick(t + 2 * beat, 0.5 * D); if (L >= 0.95) kick(t + 2.5 * beat, 0.3 * D); snare(t + beat, 0.34 * D); snare(t + 3 * beat, 0.34 * D); for (p = 0; p < 4; p++) { hat(t + p * beat, 0.15 * D); hat(t + (p + (sub === 3 ? 2 / 3 : 0.5)) * beat, 0.1 * D); } }
+        } else if (plan.time.sub === 3) { kick(t, 0.55 * D); for (p = 0; p < pulses; p++) { if (p % 2) snare(t + p * beat, 0.34 * D); else if (p) kick(t + p * beat, 0.45 * D); [0, 1 / 3, 2 / 3].forEach(function (x) { hat(t + (p + x) * beat, (x ? 0.1 : 0.15) * D); }); } }
+        else { kick(t, 0.55 * D); for (p = 1; p < pulses; p++) snare(t + p * beat, (pulses === 3 ? 0.2 : 0.32) * D); for (p = 0; p < pulses; p++) hat(t + p * beat, 0.14 * D); }
+      }
+    });
+    var peak = 0, i, fade = Math.round(0.5 * rate), end = Math.min(n, Math.round((plan.seconds + 0.5) * rate));
+    for (i = 0; i < n; i++) if (Math.abs(out[i]) > peak) peak = Math.abs(out[i]);
+    var gain = peak ? 0.89 / peak : 1;
+    for (i = 0; i < n; i++) out[i] = i >= end ? 0 : out[i] * gain * (end - i < fade ? (end - i) / fade : 1);
+    return out;
+  }
+  function wavBytes(samples, rate) {
+    var n = samples.length, buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf), i, v;
+    function put(o, s) { for (var k = 0; k < s.length; k++) dv.setUint8(o + k, s.charCodeAt(k)); }
+    put(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); put(8, 'WAVE'); put(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, rate, true); dv.setUint32(28, rate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); put(36, 'data'); dv.setUint32(40, n * 2, true);
+    for (i = 0; i < n; i++) { v = Math.max(-1, Math.min(1, samples[i])); dv.setInt16(44 + i * 2, Math.round(v * 32767), true); }
+    return new Uint8Array(buf);
+  }
+  function cleanGuide(g) {
+    if (!g || typeof g !== 'object') return null;
+    var o = {on: g.on === true, aw: +g.aw >= 0 && +g.aw <= 100 ? Math.round(+g.aw) : 60};
+    if (+g.bpm >= 40 && +g.bpm <= 220) o.bpm = Math.round(+g.bpm);
+    ['key', 'time', 'feel', 'chords'].forEach(function (k) { var v = str(g[k], k === 'chords' ? 300 : 40); if (v) o[k] = v; });
+    return o;
+  }
+  return {enSyl: enSyl, genSyl: genSyl, detectMode: detectMode, countLine: countLine, parseSections: parseSections, kindOf: kindOf, meterIssues: meterIssues, meterMapFrom: meterMapFrom, parseMeter: parseMeter, meterLock: meterLock, AXES: AXES, radarPhrases: radarPhrases, PLANKEYS: PLANKEYS, pickRecording: pickRecording, pickStoreTrack: pickStoreTrack, pickAudio: pickAudio, pickWiki: pickWiki, mbQueries: mbQueries, searchTerms: searchTerms, sameTitle: sameTitle, sameArtist: sameArtist, coverText: coverText, findCode: findCode, readFind: readFind, relativeKey: relativeKey, buildResearchPrompt: buildResearchPrompt, parseResearch: parseResearch, factLines: factLines, buildClonePrompt: buildClonePrompt, buildForensicPrompt: buildForensicPrompt, buildBriefPrompt: buildBriefPrompt, scrubSheet: scrubSheet, parseCuts: parseCuts, numberedLyric: numberedLyric, gridDna: gridDna, applyForensic: applyForensic, sheetBlock: sheetBlock, cleanGrid: cleanGrid, VOICEKEYS: VOICEKEYS, BANDKEYS: BANDKEYS, SOUNDKEYS: SOUNDKEYS, WORDKEYS: WORDKEYS, PROSKEYS: PROSKEYS, buildRevisePrompt: buildRevisePrompt, buildEditPrompt: buildEditPrompt, editOk: editOk, parsePack: parsePack, applyPack: applyPack, exportText: exportText, norm: norm, guard: guard, craft: craft, craftFindings: craftFindings, b64u: b64u, unb64u: unb64u, https: https, cleanSong: cleanSong, songCode: songCode, readSongCode: readSongCode, parsePackText: parsePackText, listenCode: listenCode, readListen: readListen, estimateDuration: estimateDuration, pickTakes: pickTakes, SUNO_FAILED: SUNO_FAILED, explainSuno: explainSuno, syncLines: syncLines, enSound: enSound, genSound: genSound, soundOf: soundOf, parseLrc: parseLrc, forensics: forensics, gridText: gridText, gridMeter: gridMeter, gridForm: gridForm, gridMatch: gridMatch, gridFindings: gridFindings, parseTempo: parseTempo, parseKey: parseKey, keyName: keyName, parseTime: parseTime, parseFeel: parseFeel, parseChords: parseChords, chordText: chordText, guidePlan: guidePlan, guideSummary: guideSummary, guideRate: guideRate, guideRender: guideRender, wavBytes: wavBytes, cleanGuide: cleanGuide, MODELOOP: MODELOOP, fitText: fitText, fitList: fitList, fitPack: fitPack, voiceGender: voiceGender, keyNeighbours: keyNeighbours, styleAim: styleAim, backText: backText, countBack: countBack, fullKey: fullKey, copyKeys: copyKeys, copyCheck: copyCheck, pickLyrics: pickLyrics, profileMatch: profileMatch, gridRhyme: gridRhyme};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ES;
 </script>
@@ -2263,7 +2451,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
 (function () {
   'use strict';
   var BUILD = window.ES_BUILD === 'pages' ? 'pages' : 'artifact';
-  var VERSION = '7.3';
+  var VERSION = '7.4';
   var APP_URL = 'https://christiangustafsson.github.io/Test/';
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
@@ -2301,7 +2489,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
 
   var DEFAULTS = {tier: 'default', edit: true, web: true, styleMax: 1000, excludeMax: 1000, lyricsMax: 5000, renderUrl: APP_URL};
   // Style strength 90 and weirdness 5: the render then keeps close to the described sound instead of wandering.
-  var RENDER_DEFAULTS = {model: 'V6', dur: 0, gender: '', variety: 1, sw: 90, wc: 5, voice: '', max: false, tuned: 73};
+  var RENDER_DEFAULTS = {model: 'V6_1', dur: 0, gender: '', variety: 1, sw: 90, wc: 5, voice: '', max: false, tuned: 74};
   var MODELS = {quick: 'claude-haiku-5-5', default: 'claude-sonnet-5-5', complex: 'claude-opus-5-5'};
   var TIERS = [['quick', 'Fast', 'Quickest and lightest on your plan.'], ['default', 'Balanced', 'Good writing at a steady pace.'], ['complex', 'Max', 'The strongest lyrics. Uses the most.']];
   var CLOSENESS = [['faithful', 'Faithful', 'As close to the sound, form and feeling as the rules allow.'], ['balanced', 'Balanced', 'Family resemblance, with two production choices changed.'], ['twist', 'Own twist', 'Keeps the groove and the kind of voice, and moves the rest.']];
@@ -2448,8 +2636,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     applyMeta({playlists: ls.get('es6.playlists'), profile: ls.get('es6.profile')});
     var r = ls.get('es6r.settings'); if (r && typeof r === 'object') ['model', 'dur', 'gender', 'variety', 'sw', 'wc', 'voice', 'max'].forEach(function (k) { if (r[k] != null) state.render[k] = r[k]; });
     // settings saved by an earlier version and never changed by hand move to the new defaults once
-    if (r && typeof r === 'object' && r.tuned !== 73 && +r.sw === 80 && +r.wc === 20) { state.render.sw = RENDER_DEFAULTS.sw; state.render.wc = RENDER_DEFAULTS.wc; }
-    if (!r || r.tuned !== 73) { state.render.tuned = 73; ls.set('es6r.settings', state.render); }
+    if (r && typeof r === 'object' && !(r.tuned >= 73) && +r.sw === 80 && +r.wc === 20) { state.render.sw = RENDER_DEFAULTS.sw; state.render.wc = RENDER_DEFAULTS.wc; }
+    // V6.1 follows long, detailed descriptions more closely: a model left at the old default moves once
+    if (r && typeof r === 'object' && !(r.tuned >= 74) && r.model === 'V6') state.render.model = RENDER_DEFAULTS.model;
+    if (!r || r.tuned !== 74) { state.render.tuned = 74; ls.set('es6r.settings', state.render); }
     if (ENV.pages) {
       var k1 = ls.get('es6r.key'); if (typeof k1 === 'string') keys.suno = k1;
       var k2 = ls.get('es6.akey'); if (typeof k2 === 'string') keys.anthropic = k2;
@@ -4258,7 +4448,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     if (!s.style && !s.lyrics) { note(s.id, 'This song has no style or lyrics to render.', 'bad'); return; }
     var sty = s.style || '';
     if (sty.length > 1000 || (s.exclude || '').length > 1000 || (s.lyrics || '').length > 5000) { note(s.id, 'A field is over the Suno API limit of 1,000 characters for style and exclude list, or 5,000 for lyrics. Shorten it under Sound or Lyrics.', 'bad'); return; }
-    var R = state.render, id = s.id, body = {customMode: true, instrumental: false, model: R.model || 'V6', callBackUrl: CALLBACK, duration: +R.dur || ES.estimateDuration(s.lyrics, s.grid), styleWeight: (+R.sw || 0) / 100, weirdnessConstraint: (+R.wc || 0) / 100, variety: +R.variety || 0};
+    var R = state.render, id = s.id, body = {customMode: true, instrumental: false, model: R.model || 'V6_1', callBackUrl: CALLBACK, duration: +R.dur || ES.estimateDuration(s.lyrics, s.grid), styleWeight: (+R.sw || 0) / 100, weirdnessConstraint: (+R.wc || 0) / 100, variety: +R.variety || 0};
     if (s.title) body.title = s.title.slice(0, 80);
     if (sty) body.style = sty;
     if (s.lyrics) { body.lyrics = s.lyrics; body.prompt = s.lyrics; }
@@ -4268,13 +4458,108 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     if (R.max) body.maxMode = true;
     if (R.voice) { body.personaId = R.voice; body.personaModel = 'voice_persona'; }
     patchSong(id, function (x) { x.job = {taskId: '', at: Date.now(), status: 'PENDING', watching: true}; });
-    note(id, 'Sending the song to Suno…');
-    sunoCall('/generate', {method: 'POST', body: JSON.stringify(body)}).then(function (j) {
+    function sent(j) {
       var task = j.code === 200 && j.data && j.data.taskId;
       if (!task) { patchSong(id, function (x) { delete x.job; }); note(id, ES.explainSuno(j), 'bad'); return; }
       patchSong(id, function (x) { x.job = {taskId: String(task), at: Date.now(), status: 'PENDING', watching: true}; });
       note(id, '');
       watch(id);
+    }
+    if (!(s.guide && s.guide.on)) { note(id, 'Sending the song to Suno…'); sunoCall('/generate', {method: 'POST', body: JSON.stringify(body)}).then(sent); return; }
+    // With a guide track: the sketch is made here, uploaded, and Suno's cover function builds the song on it.
+    note(id, 'Making the guide track…');
+    setTimeout(function () {
+      var file;
+      try { file = guideFile(s); } catch (e) { patchSong(id, function (x) { delete x.job; }); note(id, 'The guide track could not be made on this device. Switch it off to render from the text alone.', 'bad'); return; }
+      note(id, 'Uploading the guide track, ' + (file.wav.length / 1048576).toFixed(1) + ' MB…');
+      uploadGuide(file).then(function (url) {
+        delete body.customMode;
+        body.uploadUrl = url; body.audioWeight = (s.guide.aw >= 0 ? +s.guide.aw : 60) / 100;
+        if (!+R.dur) body.duration = Math.max(10, Math.min(360, Math.round(file.plan.seconds)));
+        note(id, 'Sending the song and its guide to Suno…');
+        return sunoCall('/generate/upload-cover', {method: 'POST', body: JSON.stringify(body)}).then(sent);
+      }, function (err) {
+        patchSong(id, function (x) { delete x.job; });
+        note(id, 'The guide track could not be uploaded' + (err && err.msg ? ': ' + String(err.msg).slice(0, 160) : '') + '. Nothing was sent to Suno and no credits were used. Try again, or switch the guide off.', 'bad');
+      });
+    }, 40);
+  }
+  // ---------- guide track: made on this device from numbers ----------
+  var guideMemo = null, FILEAPI = 'https://sunoapiorg.redpandaai.co/api/file-base64-upload';
+  function guideFile(s) {
+    var plan = ES.guidePlan(s), sig = JSON.stringify([plan.bpm, plan.time.name, plan.key, plan.feel, plan.soft, ES.chordText(plan.loops), plan.sections.map(function (x) { return x.kind + x.bars; })]);
+    if (guideMemo && guideMemo.sig === sig) return guideMemo;
+    if (guideMemo && guideMemo.url) { try { URL.revokeObjectURL(guideMemo.url); } catch (e) {} }
+    var rate = ES.guideRate(plan.seconds), wav = ES.wavBytes(ES.guideRender(plan, rate), rate);
+    guideMemo = {sig: sig, plan: plan, rate: rate, wav: wav, url: ''};
+    return guideMemo;
+  }
+  function b64OfBytes(bytes) { var out = '', i; for (i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(out); }
+  function uploadGuide(file) {
+    return fetch(FILEAPI, {method: 'POST', headers: {'Authorization': 'Bearer ' + keys.suno, 'Content-Type': 'application/json'}, body: JSON.stringify({base64Data: 'data:audio/wav;base64,' + b64OfBytes(file.wav), uploadPath: 'epic-sounds/guides', fileName: 'guide-' + Date.now().toString(36) + '.wav'})})
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var d = j && j.data, url = d && (d.downloadUrl || d.fileUrl || d.url);
+        if (!j || !(j.success === true || j.code === 200) || !/^https:\/\//.test(url || '')) throw {msg: j && j.msg ? j.msg : ''};
+        return url;
+      }, function () { throw {msg: 'no connection to the upload service'}; });
+  }
+  function guideBox(box, s) {
+    var g = s.guide || {}, cb = h('input', {type: 'checkbox', id: 'gd-on'});
+    cb.checked = !!g.on;
+    cb.addEventListener('change', function () { var on = cb.checked; patchSong(s.id, function (x) { x.guide = Object.assign({aw: 60}, x.guide, {on: on}); }); renderSong(); });
+    box.appendChild(h('label', {class: 'check', for: 'gd-on'}, [cb, h('span', {text: 'Guide track'})]));
+    if (!g.on) { box.appendChild(h('p', {class: 'hint', text: 'A backing sketch with the tempo, key, chords and form of the original, made on this device from numbers. Suno builds the song on it. It holds no sound and no melody of the original.'})); return; }
+    var plan = ES.guidePlan(s), sum = ES.guideSummary(plan), holder = h('div', {id: 'gd-player'});
+    box.appendChild(h('p', {class: 'hint', id: 'gd-sum', text: sum.facts + ' · chords ' + sum.chords + (plan.from.chords === 'default' ? ' (a common loop for this key: check it under Adjust)' : '')}));
+    box.appendChild(h('div', {class: 'row'}, [
+      h('button', {class: 'btn sm', type: 'button', id: 'gd-listen', text: 'Listen to the guide', onclick: function () {
+        var b = this; b.disabled = true; b.textContent = 'Making it…';
+        setTimeout(function () {
+          try {
+            var f = guideFile(state.song);
+            if (!f.url) f.url = URL.createObjectURL(new Blob([f.wav], {type: 'audio/wav'}));
+            holder.textContent = '';
+            var a = h('audio', {controls: '', preload: 'auto', src: f.url, style: 'width:100%;margin-top:8px'});
+            holder.appendChild(a); try { a.play().catch(noop); } catch (e) {}
+            b.textContent = 'Listen to the guide';
+          } catch (e) { b.textContent = 'Could not make it'; }
+          b.disabled = false;
+        }, 30);
+      }}),
+      h('button', {class: 'btn sm', type: 'button', id: 'gd-adjust', text: 'Adjust', onclick: sheetGuide})
+    ]));
+    box.appendChild(holder);
+  }
+  function sheetGuide() {
+    var s = state.song;
+    if (!s) return;
+    openSheet('Guide track', function (body) {
+      var g = Object.assign({aw: 60}, s.guide), plan = ES.guidePlan(s), WHERE = {yours: 'your value', sheet: 'from the read of the original', style: 'from the style paragraph', lookup: 'from the audio lookup', 'default': 'not known, a starting value'};
+      function txt(v, ph) { var i = h('input', {class: 'in', autocomplete: 'off', spellcheck: 'false', placeholder: ph}); i.value = v || ''; return i; }
+      var bpm = txt(g.bpm ? String(g.bpm) : '', String(plan.bpm)), key = txt(g.key, ES.keyName(plan.key)), chords = txt(g.chords, ES.chordText(plan.loops));
+      bpm.setAttribute('inputmode', 'numeric');
+      var time = h('select', {class: 'in'}, [['', 'As read: ' + plan.time.name], ['4/4', '4/4'], ['3/4', '3/4'], ['6/8', '6/8'], ['12/8', '12/8']].map(function (o) { return h('option', {value: o[0], text: o[1]}); })); time.value = g.time || '';
+      var feel = h('select', {class: 'in'}, [['', 'As read'], ['straight', 'Straight'], ['swing', 'Swing or shuffle'], ['half', 'Half-time'], ['four', 'Four on the floor'], ['none', 'No drums']].map(function (o) { return h('option', {value: o[0], text: o[1]}); })); feel.value = g.feel || '';
+      var out = h('output', {text: (g.aw / 100).toFixed(2)}), aw = h('input', {type: 'range', min: '20', max: '95', step: '5', id: 'gd-aw'}); aw.value = g.aw; aw.addEventListener('input', function () { out.textContent = (aw.value / 100).toFixed(2); });
+      var msg = h('p', {class: 'msg', role: 'status'});
+      body.appendChild(h('p', {class: 'hint', text: 'Leave a field empty to use what the app read. The guide holds drums, bass and chords only.'}));
+      body.appendChild(field('Tempo in BPM', bpm, 'Now ' + plan.bpm + ', ' + WHERE[plan.from.tempo] + '.'));
+      body.appendChild(field('Home key and mode', key, 'Now ' + ES.keyName(plan.key) + ', ' + WHERE[plan.from.key] + '. Write it like B minor, Dorian.'));
+      body.appendChild(field('Chords, one for each bar', chords, (plan.from.chords === 'default' ? 'Not known for this song: this is a common loop for the key. ' : 'Now ' + WHERE[plan.from.chords] + '. ') + 'By function, like i | bVII | IV | IV ; chorus: same.'));
+      body.appendChild(field('Time signature', time));
+      body.appendChild(field('Drum feel', feel));
+      body.appendChild(h('div', {class: 'sl'}, [h('label', {for: 'gd-aw', text: 'Guide strength'}), aw, out]));
+      body.appendChild(h('p', {class: 'hint', text: 'Higher keeps Suno closer to the guide. Lower lets the style description lead.'}));
+      body.appendChild(msg);
+      body.appendChild(h('button', {class: 'btn solid', type: 'button', id: 'gd-save', text: 'Save', onclick: function () {
+        var n = bpm.value.trim() ? +bpm.value : 0, k = key.value.trim(), c = chords.value.trim();
+        if (bpm.value.trim() && !(n >= 40 && n <= 220)) { msg.className = 'msg bad'; msg.textContent = 'Tempo is a number between 40 and 220.'; return; }
+        if (k && !ES.parseKey(k)) { msg.className = 'msg bad'; msg.textContent = 'Write the key like B minor, E major or A minor, Dorian.'; return; }
+        if (c && !ES.parseChords(c, (ES.parseKey(k) || plan.key).mode)) { msg.className = 'msg bad'; msg.textContent = 'Write the chords like i | bVII | IV | IV.'; return; }
+        patchSong(s.id, function (x) { var ng = {on: true, aw: +aw.value}; if (n) ng.bpm = Math.round(n); if (k) ng.key = k; if (c) ng.chords = c; if (time.value) ng.time = time.value; if (feel.value) ng.feel = feel.value; x.guide = ng; });
+        closeSheet(); renderSong(); toast('Guide track saved');
+      }}));
     });
   }
   function renderSunoCard(box, s) {
@@ -4293,7 +4578,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
       box.appendChild(h('p', {text: 'Render this song right here with your own Suno API account. Two takes, usually in one to three minutes.'}));
       box.appendChild(h('div', {class: 'row'}, [h('button', {class: 'btn solid', type: 'button', text: 'Connect Suno', onclick: sheetSuno})]));
     } else {
-      box.appendChild(h('p', {class: 'hint', text: (R.model || 'V6').replace('_', ' ') + ' · ' + (+R.dur ? fmtTime(+R.dur) : 'about ' + fmtTime(ES.estimateDuration(s.lyrics, s.grid))) + ' · ' + (R.voice ? 'your Suno Voice' : R.gender === 'f' ? 'female lead' : R.gender === 'm' ? 'male lead' : ES.voiceGender(s) === 'f' ? 'female lead, from the style' : ES.voiceGender(s) === 'm' ? 'male lead, from the style' : 'voice follows the style') + (R.max ? ' · max mode' : '') + (suno.credits != null ? ' · ' + suno.credits + ' credits left' : '')}));
+      box.appendChild(h('p', {class: 'hint', text: (R.model || 'V6_1').replace('V6_1', 'V6.1').replace('_', ' ') + ' · ' + (+R.dur ? fmtTime(+R.dur) : 'about ' + fmtTime(ES.estimateDuration(s.lyrics, s.grid))) + ' · ' + (R.voice ? 'your Suno Voice' : R.gender === 'f' ? 'female lead' : R.gender === 'm' ? 'male lead' : ES.voiceGender(s) === 'f' ? 'female lead, from the style' : ES.voiceGender(s) === 'm' ? 'male lead, from the style' : 'voice follows the style') + (R.max ? ' · max mode' : '') + (suno.credits != null ? ' · ' + suno.credits + ' credits left' : '')}));
+      guideBox(box, s);
       if (has) box.appendChild(h('div', {class: 'row'}, [h('button', {class: 'btn sm', type: 'button', text: 'Render two more takes', disabled: state.busy, onclick: startRender})]));
     }
     if (n) box.appendChild(h('p', {class: 'msg ' + n.kind, role: 'status', text: n.text}));
@@ -4333,7 +4619,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
         return h('div', {class: 'sl'}, [h('label', {for: id, text: label}), inp, out]);
       }
       body.appendChild(h('p', {class: 'lab', text: 'Render settings'}));
-      body.appendChild(sel('Model', 'model', [['V6', 'V6'], ['V6_WILD', 'V6 Wild'], ['V6_MINI', 'V6 Mini']]));
+      body.appendChild(sel('Model', 'model', [['V6_1', 'V6.1'], ['V6', 'V6'], ['V6_1_WILD', 'V6.1 Wild'], ['V6_WILD', 'V6 Wild'], ['V6_MINI', 'V6 Mini']]));
       body.appendChild(sel('Length', 'dur', [[0, 'From the lyrics']].concat([120, 150, 180, 210, 240, 270, 300, 330, 360].map(function (n) { return [n, fmtTime(n)]; }))));
       body.appendChild(sel('Lead voice', 'gender', [['', 'Follow the style'], ['f', 'Female'], ['m', 'Male']]));
       body.appendChild(sel('Difference between the two takes', 'variety', [[0, 'Off, same style'], [1, 'Normal'], [2, 'High'], [3, 'Extra'], [4, 'Max']]));
