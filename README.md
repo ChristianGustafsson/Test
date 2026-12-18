@@ -20,13 +20,13 @@ It then opens full screen with its own icon.
 
 ## Research before writing
 
-Before a word is written, the app looks the original up: MusicBrainz and Apple Music for the recording (title, artist, year, album, length, genre), AcousticBrainz for tempo and key measured from its audio, Wikipedia for what the song is, and LRCLIB for its lyrics. These lookups are free and need no key. With an Anthropic key saved, the engine can also search the web for instruments, form and theme. What was found, and where, is shown on the song.
+Before a word is written, the app looks the original up: MusicBrainz and Apple Music for the recording (title, artist, year, album, length, genre), AcousticBrainz for tempo and key estimated from its audio (the key is a rough guess, and the engine is told so), Wikipedia for what the song is, and LRCLIB for its lyrics. These lookups are free and need no key. With an Anthropic key saved, the engine can also search the web for instruments, form and theme. What was found, and where, is shown on the song.
 
 If the recording cannot be identified, the engine stops and asks, instead of writing a song from guesswork.
 
 ## The lyric of the original
 
-The lyrics window on Create is filled in from LRCLIB, an open lyrics database, and can be corrected or pasted by hand. The app measures the lyric on the device: syllables per line, rhymes, the sound each line ends on, repeated lines and parts and, where the database has line timings, how long each line takes, where the long notes are, how dense the singing is, the intro and the instrumental breaks.
+The lyrics window on Create is filled in from LRCLIB, an open lyrics database, and can be corrected or pasted by hand. The app measures the lyric on the device: syllables per line, rhymes, the sound each line ends on, repeated lines and parts and, where the database has line timings, how long each line takes, where the long notes are, how dense the singing is, the intro and the instrumental breaks. Backing vocals written in brackets are counted beside the lead words, and note signs, part names and repeat marks on the page are not counted as lines.
 
 - One call, the forensic read, sees the lyric and the research and describes the original: theme, way with words, prosody, sound, and a detailed profile of the voice and of the band.
 - The writer gets that description and the grid in numbers. It never gets the words of the original.
@@ -39,7 +39,9 @@ Lyrics are protected by copyright. LRCLIB supplies them as an open database and 
 
 Each song shows four figures. Syllables and Phonetics are measured against the grid of the original. Vocal and Instruments show how much of the profile of the original the Style of Music paragraph carries, and one tap rewrites the paragraph to carry what is missing. They steer Suno toward the phrasing of the original. They cannot promise a melody, and how close a render lands is for your ears.
 
-Suno gets the title, the Style of Music paragraph, the exclude list and the new lyrics, exactly as the Sound and Lyrics tabs show them.
+Suno gets the title, the Style of Music paragraph, the exclude list and the new lyrics, exactly as the Sound and Lyrics tabs show them, together with the length of the original and the lead voice the paragraph describes. A paragraph that comes back longer than the 1,000 characters the field takes is cut at the end of a sentence.
+
+What a text prompt can carry over is the kind of record: genre, tempo feel, key and mode, the chord loop, the instruments and how they are played, the kind of voice, the form and the phrasing. It does not carry the tune, the instrumental hook or the singer. A render is a new song of the same kind, never a copy of the recording.
 
 ## What a song costs with your own key
 
