@@ -43,6 +43,12 @@ Suno gets the title, the Style of Music paragraph, the exclude list and the new 
 
 What a text prompt can carry over is the kind of record: genre, tempo feel, key and mode, the chord loop, the instruments and how they are played, the kind of voice, the form and the phrasing. It does not carry the tune, the instrumental hook or the singer. A render is a new song of the same kind, never a copy of the recording.
 
+## Delivery cues
+
+Every section tag in the lyrics carries a short cue after a colon, such as `[Verse 1: hushed, close, low register]` or `[Instrumental Break: lone guitar, long reverb]`: at most eight plain words on how that part is sung and what plays, taken from the forensic read of the original. The Style of Music paragraph describes the whole record. The cues say how each part differs, so the verses, the choruses and the breaks move the way the original moves.
+
+A cue holds no names, numbers or gear, and the app cuts those out before a song is saved. Cues are not sung words: the syllable counts, the match figures and the guide track ignore them. A song built before version 7.5 gets its cues with one tap under Lyrics or Checks, which changes no sung word. Under Options on the render card the cues can be left out of a render.
+
 ## Guide track
 
 Optional, on the render card. The app makes a backing sketch on the device from numbers only: tempo, time signature, home key and mode, the chord loop by function, and the length of every part as measured from the line timings. Drums, bass and chords are synthesised. The sketch holds no sound of the original recording and no note of its melody, its riffs or its bass line.

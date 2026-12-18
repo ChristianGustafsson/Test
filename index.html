@@ -123,7 +123,7 @@ textarea.in{resize:vertical;line-height:1.5}textarea.auto{resize:none;overflow:h
 .status3{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
 .rating{display:flex;gap:6px}.rating button{width:42px;height:42px;border:1.5px solid var(--line);border-radius:50%;background:var(--surface);font:600 13px/1 var(--mono)}.rating button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .lyv{font:400 14.5px/1.65 var(--mono)}.lyv h3{font:600 11px/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin:14px 0 4px}.lyv h3:first-child{margin-top:0}
-.ln{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px}.ln b{font-weight:400;font-size:12px;line-height:1.95;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}.ln.off b{color:var(--bad);font-weight:600}.wide .ln{grid-template-columns:66px minmax(0,1fr);gap:8px}.ln.off span{text-decoration:underline wavy var(--bad);text-underline-offset:4px}
+.ln{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px}.ln b{font-weight:400;font-size:12px;line-height:1.95;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}.ln.off b{color:var(--bad);font-weight:600}.wide .ln{grid-template-columns:66px minmax(0,1fr);gap:8px}.cue{display:block;margin-top:2px;font:400 12px/1.35 var(--body);letter-spacing:0;text-transform:none;color:var(--muted)}.ln.off span{text-decoration:underline wavy var(--bad);text-underline-offset:4px}
 .lyr-edit{width:100%;min-height:52vh;font:400 16px/1.65 var(--mono);padding:14px;border:1.5px solid var(--line);border-radius:var(--rs);background:var(--surface);resize:vertical}
 .checks li{display:grid;grid-template-columns:46px minmax(0,1fr);gap:4px 10px;padding:11px 0;border-top:1px solid var(--line)}.checks li:first-child{border-top:0;padding-top:0}
 .checks .tag{font:600 10.5px/1.9 var(--mono);letter-spacing:.06em;color:var(--ok)}.checks .warn .tag{color:var(--warn)}.checks .bad .tag{color:var(--bad)}.checks .info .tag{color:var(--muted)}
@@ -547,13 +547,18 @@ var ES = (function () {
     }
     return n;
   }
+  // "[Verse 1: hushed, close, low register]": the name of the part, and a short cue on how it is sung and played
+  function tagParts(raw) {
+    var t = String(raw || '').trim(), m = t.match(/^([^:|]+?)\s*(?::|\||\s[-–—]\s)\s*(.+)$/);
+    return m ? {base: m[1].trim(), cue: m[2].trim()} : {base: t, cue: ''};
+  }
   function parseSections(lyrics, mode) {
     var secs = [], cur = null;
     String(lyrics || '').split(/\r?\n/).forEach(function (raw) {
       var line = raw.trim();
       if (!line) return;
       var m = line.match(/^\[([^\]]+)\]$/);
-      if (m) { cur = {tag: m[1].trim(), lines: []}; secs.push(cur); return; }
+      if (m) { var tp = tagParts(m[1]); cur = {tag: tp.base, cue: tp.cue, lines: []}; secs.push(cur); return; }
       if (!cur) { cur = {tag: '', lines: []}; secs.push(cur); }
       cur.lines.push({text: line, n: countLine(line, mode)});
     });
@@ -637,7 +642,7 @@ var ES = (function () {
     var mode = detectMode(text), blocks = [], cur = null, hasTags = /^\s*\[[^\]]+\]\s*$/m.test(text);
     text.split(/\r?\n/).forEach(function (raw) {
       var line = raw.trim(), m = line.match(/^\[([^\]]+)\]$/);
-      if (m) { cur = {name: m[1].trim(), counts: []}; blocks.push(cur); return; }
+      if (m) { cur = {name: tagParts(m[1]).base, counts: []}; blocks.push(cur); return; }
       if (!line) { if (!hasTags) cur = null; return; }
       if (!cur) { cur = {name: 'Part ' + (blocks.length + 1), counts: []}; blocks.push(cur); }
       cur.counts.push(countLine(line, mode));
@@ -692,7 +697,7 @@ var ES = (function () {
       'Rules for the pack',
       '1. No names anywhere in the output: no artist, band, song, album or producer names. Describe the sound instead.',
       '2. Voice: build the vocal layer from VOICE in the forensic sheet, trait by trait: type, range, tone, delivery, phrasing, artefacts, accent, backing vocals, and how the verse voice differs from the chorus voice. It describes a kind of voice and does not try to pass for the real singer. If SINGER gives a description, use that singer for the vocal layer instead.',
-      '3. Lyrics hold only singable words and section tags in square brackets: [Intro] [Verse 1] [Pre-Chorus] [Chorus] [Verse 2] [Bridge] [Instrumental Break] [Final Chorus] [Outro] [End]. No performance notes, instruments, tempo or mood words in the lyrics. Parentheses only for backing-vocal echoes that are sung.',
+      '3. Lyrics hold only singable words and section tags in square brackets: [Intro] [Verse 1] [Pre-Chorus] [Chorus] [Verse 2] [Bridge] [Instrumental Break] [Final Chorus] [Outro] [End]. Every tag except [End] carries a cue after a colon: at most eight plain words on how that part is sung and what plays, taken from VOICE, BAND and the arc in the forensic sheet, as [Verse 1: hushed, close, low register] or [Instrumental Break: lone guitar, long reverb]. The cues follow the song the way the original moves: the verse voice in the verses, the chorus voice in the choruses, what plays in the intro, the breaks and the outro, and where the band fills out or thins. No names, numbers, gear or tempo in a cue. Nothing else stands in square brackets, and no performance notes stand among the sung words. Parentheses only for backing-vocal echoes that are sung.',
       '4. Prosody lock. Where a LYRIC GRID is given, it is the lock, and it holds only numbers and sound classes, so every word is yours. Write the same sung parts in the same order, each under its own tag, with the same number of lines. Give every line the syllable count the grid gives it: count each line before you move on. Rhyme the lines that share a letter. End each line on the listed sound where a natural word allows it. Put an open vowel and an important word on every line marked HOLD. Where the grid repeats a line (=part.line) or a whole part, sing your own line or part again, word for word; the last time a part comes round, one line may change for the payoff. Put your title on the lines marked TITLE. Where a line is marked +BACKING, end it with an answer for the backing singers in parentheses, with that many syllables, and where a line reads BACKING ONLY, write the whole line in parentheses: the lead count never includes the words in parentheses. Add [Intro], [Instrumental Break] and [Outro] tags with no words where the grid shows an instrumental stretch. Where no grid is given, build on the prosody in the forensic sheet: verse 2 mirrors verse 1 line for line, and every chorus sings the same words on the same syllable counts, except that the last chorus may change one line.',
       '5. No stock AI phrases (neon lights, shadows in the dark, chasing dreams, fire in my soul, broken wings, we rise and their cousins). Every verse carries concrete, specific images.',
       '6. Style of Music is dense prose in five layers, in this order: (1) exact hybrid genre and era, how slow or fast it feels, tempo in BPM, home key and mode, and the chord loop it circles in a few plain words; (2) instruments, playing techniques, rhythmic feel, with the defining instrumental idea first; (3) vocal timbre in at least six traits: voice type and range, texture, delivery, phrasing, how dense the singing is in the verse and in the chorus, physical artefacts, language and accent, backing vocals; (4) dynamic arc between sections and the general shape of the vocal melody (register, range, motion, where it peaks); (5) mix, space and mastering character. No Hz or dB figures and no gear brand names. The music model weighs the first words most, so the first sentence alone must already place the genre, the tempo feel and the mood. Aim for about ' + styleAim(lim.styleMax) + ' characters and count them before you answer: the field takes ' + lim.styleMax + ' and not one more.',
@@ -945,7 +950,7 @@ var ES = (function () {
       rules(lim), '',
       'TASK: revise an existing pack.' + (ref.title ? ' It was cloned from ' + q(ref.title, 200) + ' by ' + q(ref.artist, 200) + '.' : ''),
       'Apply the request and keep every rule above. Keep the theme and the story of the song plan unless the request changes them. Reply only with the markers whose content changes, each complete, each marker alone on its own line: @@TITLE, @@STYLE, @@EXCLUDE, @@LYRICS, @@PLAN, @@TIP. Nothing else.',
-      scope === 'lyrics' ? 'Change the lyrics only. Return @@LYRICS, and @@TITLE only if the title has to change.' : 'If the sound changes, return @@STYLE, complete. If the story or the hook changes, also return @@PLAN (same line format: ' + PLANKEYS.join(', ') + ').',
+      scope === 'cues' ? 'Change the cues only: give every section tag except [End] a cue after a colon as rule 3 describes, from the forensic sheet and the Style of Music. No sung word changes, so do not write the lyrics out again: return @@LYRICS holding only the section tags with their cues, one tag on each line, in the order of the song.' : scope === 'lyrics' ? 'Change the lyrics only. Return @@LYRICS, and @@TITLE only if the title has to change.' : 'If the sound changes, return @@STYLE, complete. If the story or the hook changes, also return @@PLAN (same line format: ' + PLANKEYS.join(', ') + ').',
       prosodyLine(song),
       planLine(song),
       scope !== 'lyrics' && (song.voice || song.band || song.sound) ? 'FORENSIC SHEET OF THE ORIGINAL (data)\n' + sheetBlock(song) : null,
@@ -966,7 +971,7 @@ var ES = (function () {
       rules(lim), '',
       'TASK: edit the lyrics of an existing pack the way a senior song editor does before a recording session.' + (ref.title ? ' It was cloned from ' + q(ref.title, 200) + ' by ' + q(ref.artist, 200) + '.' : ''),
       'Step 1. Read the draft against the songwriting standard and the song plan. Mark every line that is weaker than the rest: a feeling named in a verse instead of shown, a vague or stock image, a rhyme the listener hears coming, twisted word order, padding words, a line that is only there to rhyme, a stress that falls on the wrong syllable, a held note on a closed vowel or a small word, a verse 2 that restates verse 1, a pre-chorus that does not lean forward, a chorus without the title in its first or last line, a bridge that brings nothing new, a last chorus with no payoff, and anything that reads like the wording or the storyline of the original.',
-      'Step 2. Rewrite the marked lines. Rewrite as many as the song needs, and leave a line alone only when you cannot make it better. Keep the theme, the story, the language, the section tags and their order, the number of lines in every section, the syllable count of every line, the stress pattern and the rhyme scheme. Change the title only if it is generic or missing from the chorus.',
+      'Step 2. Rewrite the marked lines. Rewrite as many as the song needs, and leave a line alone only when you cannot make it better. Keep the theme, the story, the language, the section tags with their cues and their order, the number of lines in every section, the syllable count of every line, the stress pattern and the rhyme scheme. Change the title only if it is generic or missing from the chorus.',
       'Step 3. Count the syllables of every line once more and correct any line that left the grid.',
       prosodyLine(song),
       planLine(song),
@@ -1064,6 +1069,54 @@ var ES = (function () {
   var KNOWN = /^(intro|outro|end|verse( \d+)?|pre[- ]?chorus( \d+)?|chorus( \d+)?|final chorus|last chorus|post[- ]?chorus|bridge( \d+)?|hook|refrain|instrumental( break)?|interlude|break|breakdown|build|drop|solo|guitar solo|sax solo|piano solo|fade out)$/i;
   var NOTE = /\b(softly|whisper(ed|ing|s)?|spoken|shout(ed|ing|s)?|scream(ed|ing|s)?|solo|instrumental|fade out|fades|repeat(s|ed)?|x\s?\d|\d\s?x|bpm|key change|ad[- ]?libs?|harmon(y|ies)|choir joins|humming|laughs?|sighs?|tempo)\b/i;
 
+  // cues without numbers, gear or the names of the original, cut to eight words
+  function cleanCues(lyrics, ref) {
+    // the same whole-word test and the same lengths as the guard, so a cleaned cue always passes it
+    var nA = norm((ref || {}).artist), nT = norm((ref || {}).title), names = [nA.length >= 3 ? nA : '', nT.length >= 4 ? nT : ''].filter(Boolean);
+    var stop = new RegExp('\\d|\\b(?:bpm|k?hz|db)\\b|' + GEAR.source, 'i'), tail = /[\s,;:]+$|\s+(?:and|with|a|an|the|of|in|on|to|for|or|at|like|through|by|from|as|into|over)$/i;
+    function cut(c) {
+      // the cue ends where the first number, unit, piece of gear or name stands
+      var toks = c.split(/\s+/).filter(Boolean), k, j, hit;
+      for (k = 0; k < toks.length; k++) {
+        if (stop.test(toks[k])) return toks.slice(0, Math.min(k, 8)).join(' ');
+        hit = names.filter(function (n) { return has(norm(toks.slice(0, k + 1).join(' ')), n); })[0];
+        if (hit) { for (j = k; j > 0 && !has(norm(toks.slice(j, k + 1).join(' ')), hit); j--); return toks.slice(0, Math.min(j, 8)).join(' '); }
+      }
+      return toks.slice(0, 8).join(' ');
+    }
+    return String(lyrics || '').split(/\r?\n/).map(function (raw) {
+      var m = raw.trim().match(/^\[([^\]]+)\]$/), tp = m && tagParts(m[1]), c;
+      if (!tp || !tp.cue) return raw;
+      c = /^end$/i.test(tp.base) ? '' : cut(tp.cue);
+      while (tail.test(c)) c = c.replace(tail, '');
+      c = c.replace(/^[\s,;:]+/, '');
+      return c ? '[' + tp.base + ': ' + c + ']' : '[' + tp.base + ']';
+    }).join('\n');
+  }
+  function stripCues(lyrics) {
+    return String(lyrics || '').split(/\r?\n/).map(function (raw) { var m = raw.trim().match(/^\[([^\]]+)\]$/); return m && tagParts(m[1]).cue ? '[' + tagParts(m[1]).base + ']' : raw; }).join('\n');
+  }
+  // The sung words of `target` with the cues of `source`: tag for tag when both have the same parts in the same order,
+  // and else by the name of the part, and else by its kind. With `override` a cue from the source replaces one already there.
+  function mergeCues(target, source, override) {
+    function tags(text) { var out = []; String(text || '').split(/\r?\n/).forEach(function (raw) { var m = raw.trim().match(/^\[([^\]]+)\]$/); if (m) out.push(tagParts(m[1])); }); return out; }
+    var src = tags(source), tg = tags(target), same = src.length === tg.length && src.every(function (x, i) { return norm(x.base) === norm(tg[i].base); });
+    var byName = {}, byKind = {}, i = -1, n = 0, all = 0;
+    src.forEach(function (x) { if (!x.cue) return; var k = norm(x.base), kd = kindOf(x.base); if (!byName[k]) byName[k] = x.cue; if (kd !== 'other' && !byKind[kd]) byKind[kd] = x.cue; });
+    var out = String(target || '').split(/\r?\n/).map(function (raw) {
+      var m = raw.trim().match(/^\[([^\]]+)\]$/), tp, cue;
+      if (!m) return raw;
+      i++; tp = tagParts(m[1]);
+      if (/^end$/i.test(tp.base)) return '[' + tp.base + ']';
+      all++;
+      cue = same ? src[i].cue : (byName[norm(tp.base)] || byKind[kindOf(tp.base)] || '');
+      if (tp.cue && (!override || !cue)) cue = tp.cue;
+      if (cue) n++;
+      return cue ? '[' + tp.base + ': ' + cue + ']' : '[' + tp.base + ']';
+    }).join('\n');
+    return {lyrics: out, cues: n, tags: all};
+  }
+  function cueCount(lyrics) { var n = 0, all = 0; String(lyrics || '').split(/\r?\n/).forEach(function (raw) { var m = raw.trim().match(/^\[([^\]]+)\]$/); if (m && !/^end$/i.test(tagParts(m[1]).base)) { all++; if (tagParts(m[1]).cue) n++; } }); return {cues: n, tags: all}; }
   // The style field has a hard limit. Cut at the last full stop that fits, or else at the last comma, and never mid-word.
   function fitText(text, max) {
     var s = String(text || '').replace(/\s+/g, ' ').trim();
@@ -1091,6 +1144,7 @@ var ES = (function () {
   function fitPack(song, lim) {
     lim = lim || {styleMax: 1000, lyricsMax: 5000, excludeMax: 1000};
     var was = [String(song.style || ''), String(song.exclude || '')];
+    if (song.lyrics) song.lyrics = cleanCues(song.lyrics, song.ref);
     if (was[0].length > lim.styleMax) song.style = fitText(was[0], lim.styleMax);
     if (was[1].length > lim.excludeMax) song.exclude = fitList(was[1], lim.excludeMax);
     return song.style !== was[0] || song.exclude !== was[1] ? {style: was[0].length > lim.styleMax ? was[0].length : 0, exclude: was[1].length > lim.excludeMax ? was[1].length : 0} : null;
@@ -1155,12 +1209,22 @@ var ES = (function () {
     else if (s.research && s.research.tried && !s.research.found) add('warn', 'The lookup found no trace of this recording', 'The sound comes from the engine\'s memory alone. Check the spelling of the title and the artist.');
     else if (s.research && !s.research.tried) add('warn', 'The lookup could not be reached', 'This pack was written from the engine\'s memory alone. Build again when the lookup works, or add its lyrics and the facts you know on Create.');
 
-    var leaks = [], odd = [];
+    var leaks = [], odd = [], cues = 0, parts = 0, cueLong = [], cueNamed = false;
     lyrics.split(/\r?\n/).forEach(function (raw) {
       var line = raw.trim();
       if (!line) return;
       var tag = line.match(/^\[([^\]]+)\]$/);
-      if (tag) { if (!KNOWN.test(tag[1].trim())) odd.push('[' + tag[1].trim() + ']'); return; }
+      if (tag) {
+        var tp = tagParts(tag[1]), nc = norm(tp.cue);
+        if (!KNOWN.test(tp.base)) odd.push('[' + tp.base + ']');
+        if (!/^end$/i.test(tp.base)) parts++;
+        if (tp.cue) {
+          cues++;
+          if (tp.cue.split(/\s+/).length > 10 || /\d/.test(tp.cue)) cueLong.push(tp.cue.length > 46 ? tp.cue.slice(0, 46) + '…' : tp.cue);
+          if ((nA && nA.length >= 3 && has(nc, nA)) || (nT && nT.length >= 4 && has(nc, nT))) cueNamed = true;
+        }
+        return;
+      }
       var m, re = /\(([^)]*)\)/g;
       while ((m = re.exec(line))) if (NOTE.test(m[1])) leaks.push('(' + m[1] + ')');
       if (/\b\d{2,3}\s?bpm\b/i.test(line) || /\[[^\]]*\]/.test(line)) leaks.push(line.length > 40 ? line.slice(0, 40) + '…' : line);
@@ -1168,6 +1232,10 @@ var ES = (function () {
     if (leaks.length) add('warn', 'Suno may sing these notes aloud', leaks.slice(0, 4).join('  ') + '. Move them to Style of Music.');
     else add('ok', 'Lyrics hold only sung words and section tags');
     if (odd.length) add('warn', 'Unusual section tags', odd.slice(0, 4).join(' ') + '. Suno reads the standard tags most reliably.');
+    if (cueNamed) add('bad', 'A section cue names the original', 'A cue says how a part is sung and played. Names do not belong in it.', 'fix-cues', 'Clean the cues');
+    else if (cueLong.length) add('warn', 'A section cue is long or holds numbers', cueLong.slice(0, 3).join(' / ') + '. A cue works best as a few plain words.', 'fix-cues', 'Clean the cues');
+    else if (cues) add('ok', 'Section cues are short and plain', cues + (cues === 1 ? ' part says' : ' parts say') + ' how they are sung and played.');
+    else if (parts) add('info', 'No delivery cues yet', 'A few words on each section tag tell Suno how that part is sung and played.', 'add-cues', 'Add delivery cues');
 
     var tech = [];
     if (HZDB.test(style) || HZDB.test(lyrics)) tech.push('Hz or dB figures');
@@ -2342,7 +2410,7 @@ var ES = (function () {
     String(lyrics || '').split(/\r?\n/).forEach(function (raw) {
       var line = raw.trim(), m = line.match(/^\[([^\]]+)\]$/);
       if (!line) return;
-      if (m) { cur = {tag: m[1].trim(), lines: 0}; out.push(cur); return; }
+      if (m) { cur = {tag: tagParts(m[1]).base, lines: 0}; out.push(cur); return; }
       if (!cur) { cur = {tag: 'Verse', lines: 0}; out.push(cur); }
       cur.lines++;
     });
@@ -2442,7 +2510,7 @@ var ES = (function () {
     ['key', 'time', 'feel', 'chords'].forEach(function (k) { var v = str(g[k], k === 'chords' ? 300 : 40); if (v) o[k] = v; });
     return o;
   }
-  return {enSyl: enSyl, genSyl: genSyl, detectMode: detectMode, countLine: countLine, parseSections: parseSections, kindOf: kindOf, meterIssues: meterIssues, meterMapFrom: meterMapFrom, parseMeter: parseMeter, meterLock: meterLock, AXES: AXES, radarPhrases: radarPhrases, PLANKEYS: PLANKEYS, pickRecording: pickRecording, pickStoreTrack: pickStoreTrack, pickAudio: pickAudio, pickWiki: pickWiki, mbQueries: mbQueries, searchTerms: searchTerms, sameTitle: sameTitle, sameArtist: sameArtist, coverText: coverText, findCode: findCode, readFind: readFind, relativeKey: relativeKey, buildResearchPrompt: buildResearchPrompt, parseResearch: parseResearch, factLines: factLines, buildClonePrompt: buildClonePrompt, buildForensicPrompt: buildForensicPrompt, buildBriefPrompt: buildBriefPrompt, scrubSheet: scrubSheet, parseCuts: parseCuts, numberedLyric: numberedLyric, gridDna: gridDna, applyForensic: applyForensic, sheetBlock: sheetBlock, cleanGrid: cleanGrid, VOICEKEYS: VOICEKEYS, BANDKEYS: BANDKEYS, SOUNDKEYS: SOUNDKEYS, WORDKEYS: WORDKEYS, PROSKEYS: PROSKEYS, buildRevisePrompt: buildRevisePrompt, buildEditPrompt: buildEditPrompt, editOk: editOk, parsePack: parsePack, applyPack: applyPack, exportText: exportText, norm: norm, guard: guard, craft: craft, craftFindings: craftFindings, b64u: b64u, unb64u: unb64u, https: https, cleanSong: cleanSong, songCode: songCode, readSongCode: readSongCode, parsePackText: parsePackText, listenCode: listenCode, readListen: readListen, estimateDuration: estimateDuration, pickTakes: pickTakes, SUNO_FAILED: SUNO_FAILED, explainSuno: explainSuno, syncLines: syncLines, enSound: enSound, genSound: genSound, soundOf: soundOf, parseLrc: parseLrc, forensics: forensics, gridText: gridText, gridMeter: gridMeter, gridForm: gridForm, gridMatch: gridMatch, gridFindings: gridFindings, parseTempo: parseTempo, parseKey: parseKey, keyName: keyName, parseTime: parseTime, parseFeel: parseFeel, parseChords: parseChords, chordText: chordText, guidePlan: guidePlan, guideSummary: guideSummary, guideRate: guideRate, guideRender: guideRender, wavBytes: wavBytes, cleanGuide: cleanGuide, MODELOOP: MODELOOP, fitText: fitText, fitList: fitList, fitPack: fitPack, voiceGender: voiceGender, keyNeighbours: keyNeighbours, styleAim: styleAim, backText: backText, countBack: countBack, fullKey: fullKey, copyKeys: copyKeys, copyCheck: copyCheck, pickLyrics: pickLyrics, profileMatch: profileMatch, gridRhyme: gridRhyme};
+  return {enSyl: enSyl, genSyl: genSyl, detectMode: detectMode, countLine: countLine, parseSections: parseSections, kindOf: kindOf, meterIssues: meterIssues, meterMapFrom: meterMapFrom, parseMeter: parseMeter, meterLock: meterLock, AXES: AXES, radarPhrases: radarPhrases, PLANKEYS: PLANKEYS, pickRecording: pickRecording, pickStoreTrack: pickStoreTrack, pickAudio: pickAudio, pickWiki: pickWiki, mbQueries: mbQueries, searchTerms: searchTerms, sameTitle: sameTitle, sameArtist: sameArtist, coverText: coverText, findCode: findCode, readFind: readFind, relativeKey: relativeKey, buildResearchPrompt: buildResearchPrompt, parseResearch: parseResearch, factLines: factLines, buildClonePrompt: buildClonePrompt, buildForensicPrompt: buildForensicPrompt, buildBriefPrompt: buildBriefPrompt, scrubSheet: scrubSheet, parseCuts: parseCuts, numberedLyric: numberedLyric, gridDna: gridDna, applyForensic: applyForensic, sheetBlock: sheetBlock, cleanGrid: cleanGrid, VOICEKEYS: VOICEKEYS, BANDKEYS: BANDKEYS, SOUNDKEYS: SOUNDKEYS, WORDKEYS: WORDKEYS, PROSKEYS: PROSKEYS, buildRevisePrompt: buildRevisePrompt, buildEditPrompt: buildEditPrompt, editOk: editOk, parsePack: parsePack, applyPack: applyPack, exportText: exportText, norm: norm, guard: guard, craft: craft, craftFindings: craftFindings, b64u: b64u, unb64u: unb64u, https: https, cleanSong: cleanSong, songCode: songCode, readSongCode: readSongCode, parsePackText: parsePackText, listenCode: listenCode, readListen: readListen, estimateDuration: estimateDuration, pickTakes: pickTakes, SUNO_FAILED: SUNO_FAILED, explainSuno: explainSuno, syncLines: syncLines, enSound: enSound, genSound: genSound, soundOf: soundOf, parseLrc: parseLrc, forensics: forensics, gridText: gridText, gridMeter: gridMeter, gridForm: gridForm, gridMatch: gridMatch, gridFindings: gridFindings, tagParts: tagParts, cleanCues: cleanCues, cueCount: cueCount, stripCues: stripCues, mergeCues: mergeCues, parseTempo: parseTempo, parseKey: parseKey, keyName: keyName, parseTime: parseTime, parseFeel: parseFeel, parseChords: parseChords, chordText: chordText, guidePlan: guidePlan, guideSummary: guideSummary, guideRate: guideRate, guideRender: guideRender, wavBytes: wavBytes, cleanGuide: cleanGuide, MODELOOP: MODELOOP, fitText: fitText, fitList: fitList, fitPack: fitPack, voiceGender: voiceGender, keyNeighbours: keyNeighbours, styleAim: styleAim, backText: backText, countBack: countBack, fullKey: fullKey, copyKeys: copyKeys, copyCheck: copyCheck, pickLyrics: pickLyrics, profileMatch: profileMatch, gridRhyme: gridRhyme};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ES;
 </script>
@@ -2451,7 +2519,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
 (function () {
   'use strict';
   var BUILD = window.ES_BUILD === 'pages' ? 'pages' : 'artifact';
-  var VERSION = '7.4';
+  var VERSION = '7.5';
   var APP_URL = 'https://christiangustafsson.github.io/Test/';
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
@@ -2489,7 +2557,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
 
   var DEFAULTS = {tier: 'default', edit: true, web: true, styleMax: 1000, excludeMax: 1000, lyricsMax: 5000, renderUrl: APP_URL};
   // Style strength 90 and weirdness 5: the render then keeps close to the described sound instead of wandering.
-  var RENDER_DEFAULTS = {model: 'V6_1', dur: 0, gender: '', variety: 1, sw: 90, wc: 5, voice: '', max: false, tuned: 74};
+  var RENDER_DEFAULTS = {model: 'V6_1', dur: 0, gender: '', variety: 1, sw: 90, wc: 5, voice: '', max: false, cues: true, tuned: 74};
   var MODELS = {quick: 'claude-haiku-5-5', default: 'claude-sonnet-5-5', complex: 'claude-opus-5-5'};
   var TIERS = [['quick', 'Fast', 'Quickest and lightest on your plan.'], ['default', 'Balanced', 'Good writing at a steady pace.'], ['complex', 'Max', 'The strongest lyrics. Uses the most.']];
   var CLOSENESS = [['faithful', 'Faithful', 'As close to the sound, form and feeling as the rules allow.'], ['balanced', 'Balanced', 'Family resemblance, with two production choices changed.'], ['twist', 'Own twist', 'Keeps the groove and the kind of voice, and moves the rest.']];
@@ -2517,7 +2585,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     ['Bigger chorus lift', 'Make the chorus lift harder: wider arrangement and a stronger dynamic jump from the verse.'],
     ['New title and hook', FIX['fix-title']]
   ];
+  var CUEASK = 'Give every section tag a short cue on how that part is sung and what plays.';
   var LYRTOOLS = [
+    ['Delivery cues', CUEASK],
     ['Sharper images', FIX['fix-images']],
     ['Stronger chorus hook', 'Rewrite the chorus so the hook is shorter, carries the title in its first or last line, lands on open vowels and repeats cleanly. Keep the verses and the syllable grid.'],
     ['Move verse 2 on', FIX['fix-v2']],
@@ -2634,7 +2704,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     var v = ls.get('es6.voices'); state.voices = Array.isArray(v) ? v : [];
     var st = ls.get('es6.settings'); if (st) applySettings(st);
     applyMeta({playlists: ls.get('es6.playlists'), profile: ls.get('es6.profile')});
-    var r = ls.get('es6r.settings'); if (r && typeof r === 'object') ['model', 'dur', 'gender', 'variety', 'sw', 'wc', 'voice', 'max'].forEach(function (k) { if (r[k] != null) state.render[k] = r[k]; });
+    var r = ls.get('es6r.settings'); if (r && typeof r === 'object') ['model', 'dur', 'gender', 'variety', 'sw', 'wc', 'voice', 'max', 'cues'].forEach(function (k) { if (r[k] != null) state.render[k] = r[k]; });
     // settings saved by an earlier version and never changed by hand move to the new defaults once
     if (r && typeof r === 'object' && !(r.tuned >= 73) && +r.sw === 80 && +r.wc === 20) { state.render.sw = RENDER_DEFAULTS.sw; state.render.wc = RENDER_DEFAULTS.wc; }
     // V6.1 follows long, detailed descriptions more closely: a model left at the old default moves once
@@ -2837,7 +2907,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     title: 'Last Ferry to Lido',
     style: 'Early-80s Italo disco with a melancholic synth-pop heart, steady four-on-the-floor at 122 BPM in A minor. Octave-jumping analog synth bass, crisp drum machine with open hi-hats on the offbeat and a handclap on two and four, glassy arpeggiated polysynth, a simple string-machine countermelody and a short vocoder answer phrase. Cool, lightly accented female mezzo with a clear, almost spoken verse delivery, straight tone with little vibrato, light breath on phrase ends, doubled in the chorus. Verses stay sparse over bass and drums, the pre-chorus adds the arpeggio, the chorus opens wide with layered pads and backing echoes, and the final chorus lifts with a high harmony. Bright, dry and punchy mix, wide chorus stereo, gentle tape warmth, tight low end.',
     exclude: 'lo-fi, muddy mix, thin vocals, autotune glitch, trap hi-hats, dubstep, heavy guitar distortion, modern EDM drop, acoustic ballad',
-    lyrics: '[Intro]\n\n[Verse 1]\nCoins are warm inside my pocket\nYour number folded in my shoe\nThe ticket man is closing up\nI\'m still in line for you\n\n[Pre-Chorus]\nSalt is drying on the rail\nEngines hum your name again\n\n[Chorus]\nLast ferry to Lido\nHold the rope for me\nOne light on the water\nAll I need to see\n\n[Verse 2]\nYour jacket\'s at the counter still\nA lighter sleeping in the sleeve\nThe barman says you work till ten\nI\'ve got till ten to leave\n\n[Pre-Chorus]\nSalt is drying on the rail\nEngines hum your name again\n\n[Chorus]\nLast ferry to Lido\nHold the rope for me\nOne light on the water\nAll I need to see\n\n[Bridge]\nIf the harbour lights go out\nI will row there on my own\nTell the captain, tell the town\nI am coming, I am close\n\n[Final Chorus]\nLast ferry to Lido (to Lido)\nThrow the rope to me\nOne light on the water\nAll I need to see\n\n[Outro]\nThrow the rope to me\n\n[End]',
+    lyrics: '[Intro: synth bass and drum machine, arpeggio enters]\n\n[Verse 1: cool, almost spoken, sparse]\nCoins are warm inside my pocket\nYour number folded in my shoe\nThe ticket man is closing up\nI\'m still in line for you\n\n[Pre-Chorus: arpeggio joins, leaning forward]\nSalt is drying on the rail\nEngines hum your name again\n\n[Chorus: doubled voice, wide pads, echoes]\nLast ferry to Lido\nHold the rope for me\nOne light on the water\nAll I need to see\n\n[Verse 2: cool, almost spoken, sparse]\nYour jacket\'s at the counter still\nA lighter sleeping in the sleeve\nThe barman says you work till ten\nI\'ve got till ten to leave\n\n[Pre-Chorus: arpeggio joins, leaning forward]\nSalt is drying on the rail\nEngines hum your name again\n\n[Chorus: doubled voice, wide pads, echoes]\nLast ferry to Lido\nHold the rope for me\nOne light on the water\nAll I need to see\n\n[Bridge: stripped back, voice and strings]\nIf the harbour lights go out\nI will row there on my own\nTell the captain, tell the town\nI am coming, I am close\n\n[Final Chorus: full lift, high harmony on top]\nLast ferry to Lido (to Lido)\nThrow the rope to me\nOne light on the water\nAll I need to see\n\n[Outro: voice alone, vocoder answers, fade]\nThrow the rope to me\n\n[End]',
     tip: 'If the chorus feels small, add "bigger gang backing vocals in the chorus" to the style.'
   };
 
@@ -3320,7 +3390,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     else { ES.meterIssues(secs).cells.forEach(function (c) { off[c] = 1; }); ES.meterLock(secs, target).off.forEach(function (o) { off[o.si + ':' + o.li] = 1; }); }
     secs.forEach(function (sec, si) {
       var t = s.grid ? pos[si] : target[ES.kindOf(sec.tag)];
-      view.appendChild(h('h3', {text: sec.tag || 'Untagged lines'}));
+      view.appendChild(h('h3', null, [sec.tag || 'Untagged lines', sec.cue ? h('small', {class: 'cue', text: sec.cue}) : null]));
       // counts like 8+10/8+10 need a wider margin than 8/8
       if ((back[si] && back[si].some(Boolean)) || sec.lines.some(function (ln) { return /\(/.test(ln.text); })) view.classList.add('wide');
       sec.lines.forEach(function (ln, li) {
@@ -3399,6 +3469,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
       if (!s) return;
       s.inputs = Object.assign({}, s.inputs, {generic: true});
       state.editAt = Date.now(); saveSong(s, true); renderSong(); toast('Kept as it is');
+    } else if (code === 'add-cues') {
+      revise(CUEASK, 'cues', '#craft-msg');
+    } else if (code === 'fix-cues') {
+      if (!s) return;
+      var cleaned = ES.cleanCues(s.lyrics, s.ref);
+      if (cleaned === s.lyrics) return;
+      s.lyrics = cleaned; state.editAt = Date.now(); saveSong(s, true); renderSong(); toast('Cues cleaned');
     } else if (code === 'fit-pack') {
       if (!s || !ES.fitPack(s, state.settings)) return;
       state.editAt = Date.now(); saveSong(s, true); renderSong(); toast('Shortened to fit');
@@ -4154,6 +4231,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
       if (!pack.LYRICS || !ES.editOk(before, ES.applyPack({}, {LYRICS: pack.LYRICS}).lyrics)) throw {code: 'bad_pack'};
       song.notes = [];
       ES.applyPack(song, {TITLE: pack.TITLE, LYRICS: pack.LYRICS, NOTES: pack.NOTES});
+      song.lyrics = ES.cleanCues(ES.mergeCues(song.lyrics, before, false).lyrics, song.ref);
       song.editedAt = Date.now();
     });
   }
@@ -4340,7 +4418,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
         var pack = ES.parsePack(res.text);
         if (!(pack.LYRICS || pack.STYLE || pack.TITLE || pack.EXCLUDE)) throw {code: 'bad_pack'};
         if (state.song !== s) { say(msgSel, 'You opened another song, so the change was dropped.', 'warn'); return; }
+        if (scope === 'cues') {
+          var mc = pack.LYRICS ? ES.mergeCues(s.lyrics, ES.applyPack({}, {LYRICS: pack.LYRICS}).lyrics, true) : null, cc;
+          if (!mc || !mc.cues) { say(msgSel, 'No cues came back. Nothing was changed. Try again.', 'bad'); return; }
+          s.lyrics = ES.cleanCues(mc.lyrics, s.ref); cc = ES.cueCount(s.lyrics);
+          state.editAt = Date.now(); saveSong(s, true);
+          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+          say(msgSel, cc.cues + ' of ' + cc.tags + ' parts now say how they are sung and played. No sung word was changed.', 'ok');
+          return;
+        }
         if (res.truncated && pack.LYRICS && !ES.editOk(s.lyrics, pack.LYRICS)) throw {code: 'cut'};
+        if (pack.LYRICS && !/\bcues?\b/i.test(request)) pack.LYRICS = ES.mergeCues(ES.applyPack({}, {LYRICS: pack.LYRICS}).lyrics, s.lyrics, false).lyrics;
         ES.applyPack(s, pack); ES.fitPack(s, state.settings); state.editAt = Date.now(); saveSong(s, true);
         if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
         say(msgSel, res.truncated ? 'Updated, but the answer was cut short. Check the ending.' : 'Updated.', res.truncated ? 'warn' : 'ok');
@@ -4451,7 +4539,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     var R = state.render, id = s.id, body = {customMode: true, instrumental: false, model: R.model || 'V6_1', callBackUrl: CALLBACK, duration: +R.dur || ES.estimateDuration(s.lyrics, s.grid), styleWeight: (+R.sw || 0) / 100, weirdnessConstraint: (+R.wc || 0) / 100, variety: +R.variety || 0};
     if (s.title) body.title = s.title.slice(0, 80);
     if (sty) body.style = sty;
-    if (s.lyrics) { body.lyrics = s.lyrics; body.prompt = s.lyrics; }
+    var ly = R.cues === false ? ES.stripCues(s.lyrics || '') : s.lyrics;
+    if (ly) { body.lyrics = ly; body.prompt = ly; }
     if (s.exclude) body.negativeTags = s.exclude;
     var lead = R.gender || (R.voice ? '' : ES.voiceGender(s));
     if (lead) body.vocalGender = lead;
@@ -4630,6 +4719,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
       body.appendChild(field('My Suno Voice ID (optional)', voice, 'Use a voice you created and verified yourself in Suno.'));
       var mx = h('input', {type: 'checkbox', id: 'rs-max'}); mx.checked = !!R.max; mx.addEventListener('change', function () { R.max = mx.checked; saveMeta(); refresh(); });
       body.appendChild(h('label', {class: 'check', for: 'rs-max'}, [mx, 'Max mode: steadier voice and style, costs twice the credits']));
+      var cu = h('input', {type: 'checkbox', id: 'rs-cues'}); cu.checked = R.cues !== false; cu.addEventListener('change', function () { R.cues = cu.checked; saveMeta(); refresh(); });
+      body.appendChild(h('label', {class: 'check', for: 'rs-cues'}, [cu, 'Send the delivery cues: each part tells Suno how it is sung and played']));
       body.appendChild(h('p', {class: 'hint', text: 'Each render makes two takes and uses your Suno API credits.'}));
     });
   }
@@ -4835,7 +4926,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
   function shareLink(s, takeId, withLyrics) {
     var t = takeId ? takeOf(s, takeId) : mainTake(s);
     if (ENV.pages && t && (t.audio || t.stream)) {
-      var code = ES.listenCode({title: s.title || 'Untitled', by: state.profile.artist, audio: t.audio || t.stream, image: t.image, lyrics: withLyrics ? s.lyrics : ''});
+      var code = ES.listenCode({title: s.title || 'Untitled', by: state.profile.artist, audio: t.audio || t.stream, image: t.image, lyrics: withLyrics ? ES.stripCues(s.lyrics) : ''});
       if (code) return APP_URL + '#l=' + code;
     }
     return ES.https(s.link) || '';
@@ -4960,7 +5051,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ES;
     $('#f-revise').addEventListener('submit', function (e) { e.preventDefault(); revise($('#in-revise').value, 'all', '#revise-msg'); });
     QUICK.forEach(function (x) { $('#quick').appendChild(h('button', {class: 'pill', type: 'button', text: x[0], onclick: function () { revise(x[1], 'all', '#revise-msg'); }})); });
     $('#f-lyr').addEventListener('submit', function (e) { e.preventDefault(); revise($('#in-lyr').value, 'lyrics', '#lyr-msg'); });
-    LYRTOOLS.forEach(function (x) { $('#lyr-tools').appendChild(h('button', {class: 'pill', type: 'button', text: x[0], onclick: function () { revise(x[1], 'lyrics', '#lyr-msg'); }})); });
+    LYRTOOLS.forEach(function (x) { $('#lyr-tools').appendChild(h('button', {class: 'pill', type: 'button', text: x[0], onclick: function () { revise(x[1], x[1] === CUEASK ? 'cues' : 'lyrics', '#lyr-msg'); }})); });
     $$('.polish').forEach(function (b) { b.addEventListener('click', function () { polish(b.dataset.msg); }); });
 
     $('#btn-main').addEventListener('click', function () { var s = state.song; if (!s) return; if (trackFor(s)) playSong(s.id); else startRender(); });
